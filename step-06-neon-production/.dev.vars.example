@@ -1,0 +1,22 @@
+# Copy this file to .dev.vars for `npm run dev` and `npm test`. .dev.vars is git-ignored: never commit it.
+# Wrangler loads these as environment variables for the local Worker.
+
+# The local Worker's origin. Overrides the deployed URL in wrangler.jsonc while you run npm run dev.
+BETTER_AUTH_URL=http://localhost:8787
+
+# A long random secret that signs sessions and the OAuth sign-in flow. Generate a NEW one for this step with:
+#   node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+# Use a different value for the deployed Worker (npx wrangler secret put BETTER_AUTH_SECRET).
+BETTER_AUTH_SECRET=replace-with-at-least-32-random-characters
+
+# No DATABASE_URL: the Worker reaches Neon only through the HYPERDRIVE binding.
+# For npm run dev, its local connection string goes in .env (see .env.example).
+
+# For npm test only: a Neon branch that the tests OWN and reset on every run
+# (create a branch named step-06-test from step-05-test). Use its OWNER role
+# (neondb_owner) and DIRECT host (no -pooler). The tests set a fresh password for
+# step06_app on THIS branch and connect the Worker under test as step06_app, so
+# row-level security is tested as the deployed Worker meets it.
+# The tests refuse any database that has tables but wasn't made by the tests,
+# so pointing this at step-06 or step-06-dev by mistake stops instead of wiping it.
+TEST_DATABASE_URL=postgresql://neondb_owner:PASSWORD@ep-example-654321.REGION.aws.neon.tech/neondb?sslmode=require
