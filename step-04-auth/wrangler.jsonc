@@ -1,0 +1,52 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "learn-mcp-step-04",
+  "main": "src/index.ts",
+  // Today's date in UTC when this step was created. A local date ahead of UTC is rejected.
+  // No nodejs_compat flag: Node.js compatibility is on by default from 2026-08-04.
+  "compatibility_date": "2026-12-10",
+  "observability": { "enabled": true },
+
+  // Better Auth's packages import Zod both as "zod" and as "zod/v4". Bundled
+  // separately, those are two copies of Zod, and the Worker fails at start-up
+  // with "ZodLazy is not a constructor". Pointing "zod/v4" at "zod" makes the
+  // bundle use one copy (the version pinned in package.json). We chose this over
+  // switching to Cloudflare's Vite plugin because it is one line and changes
+  // nothing else about how npm run dev, test and deploy work.
+  "alias": { "zod/v4": "zod" },
+
+  // The notes still live in Workers KV, now one key prefix per company and user.
+  // Step 04 has its own namespace, so step 03 keeps its notes while it is graded.
+  // Create it once with:
+  //   npx wrangler kv namespace create learn-mcp-step-04-notes
+  // and paste the id it prints below. A namespace id is not a secret.
+  "kv_namespaces": [
+    { "binding": "NOTES", "id": "f467c9620c0b40889a8ad326cf887f36" }
+  ],
+
+  // D1 holds auth data only: users, sessions, companies, members and the OAuth
+  // apps and tokens. Business data goes to Neon from step 5. Create it once with:
+  //   npx wrangler d1 create learn-mcp-step-04-auth
+  // and paste the database_id it prints below. Then apply the migrations:
+  //   npx wrangler d1 migrations apply learn-mcp-step-04-auth --local    (for npm run dev)
+  //   npx wrangler d1 migrations apply learn-mcp-step-04-auth --remote   (before npm run deploy)
+  // (npm test applies them to its own simulated database, so it works before you paste the id.)
+  "d1_databases": [
+    {
+      "binding": "AUTH_DB",
+      "database_name": "learn-mcp-step-04-auth",
+      "database_id": "894f4701-b0a0-4732-b71c-dae37783dbe3",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  // The Worker's public origin. Access tokens are issued for <this>/mcp and
+  // checked against it, so it must match the URL clients connect to exactly.
+  // Not a secret. Locally, .dev.vars overrides it with http://localhost:8787.
+  "vars": {
+    "BETTER_AUTH_URL": "https://learn-mcp-step-04.zahidaraeesi.workers.dev"
+  }
+  // BETTER_AUTH_SECRET is a secret, so it is not here:
+  //   locally:  .dev.vars (copy .dev.vars.example)
+  //   deployed: npx wrangler secret put BETTER_AUTH_SECRET
+}

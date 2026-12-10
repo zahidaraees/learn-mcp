@@ -1,0 +1,10 @@
+# Copy this file to .dev.vars for `npm run dev`. .dev.vars is git-ignored: never commit it.
+# Wrangler loads these as environment variables for the local Worker.
+
+# The local Worker's origin. Overrides the deployed URL in wrangler.jsonc while you run npm run dev.
+BETTER_AUTH_URL=http://localhost:8787
+
+# A long random secret that signs sessions and the OAuth sign-in flow. Generate one with:
+#   node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+# Use a different value for the deployed Worker (npx wrangler secret put BETTER_AUTH_SECRET).
+BETTER_AUTH_SECRET=replace-with-at-least-32-random-characters
