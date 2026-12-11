@@ -1,4 +1,6 @@
 Live MCP URL: https://workers.dev
+my Live MCP : https://learn-mcp-step-07.zahidaraeesi.workers.dev/mcp
+
 
 # Step 07 notes
 
