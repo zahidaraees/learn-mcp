@@ -41,13 +41,13 @@ export default defineConfig({
 			// (npm test applies them to its own simulated database.)
 			AUTH_DB: bindings.d1({
 				name: "learn-mcp-step-08-auth",
-				id: "REPLACE_WITH_STEP_08_D1_ID",
+				id: "055f77c6-264e-4997-bea4-dfd5900d8942",
 			}),
 
 			// Hyperdrive: the Worker's ONLY way to Neon, connecting as step06_app (no
 			// BYPASSRLS) to the step-08 branch. The role keeps its step 06 name on purpose:
 			// migration 0007 created it, and an applied migration must never change.
-			// Query caching is OFF (created with --caching-disabled): a cache keys on the
+			// Query caching is OFF ("caching": {"disabled": true}): a cache keys on the
 			// query text, not on the company set in the transaction (book lesson 19.10).
 			// No connection string here: it would put a password in a committed file. For
 			// npm run dev, set CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE in .env.
@@ -65,7 +65,7 @@ export default defineConfig({
 			// Per-company settings cache, always under a key that starts with the company
 			// (org:<orgId>:settings, built by tenantKey in src/tenant/keys.ts).
 			TENANT_KV: bindings.kv({
-				id: "REPLACE_WITH_STEP_08_KV_ID",
+				id: "360b612e62784dd99a19751cb9244796",
 			}),
 		},
 	},
