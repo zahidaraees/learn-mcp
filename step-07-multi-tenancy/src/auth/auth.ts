@@ -38,6 +38,7 @@ export const PAGES = {
   chooseCompany: "/choose-company",
   consent: "/consent",
   account: "/account",
+  acceptInvitation: "/accept-invitation",
 } as const;
 
 /** The MCP endpoint's canonical URL: every access token's audience must be exactly this. */
@@ -117,7 +118,11 @@ export function createAuth(env: AuthEnv, database: BetterAuthOptions["database"]
 
       // Companies (tenants), members and roles. creatorRole "admin" keeps the
       // roles to exactly member and admin.
-      organization({ ac, roles, creatorRole: "admin" }),
+      // requireEmailVerificationOnInvitation: an invitation can only be accepted
+      // (here or at /accept-invitation) by a signed-in user whose email matches it
+      // AND is verified. This server sends no email, so an address someone merely
+      // typed at sign-up is not proof they own it (step 07, TENANCY.md).
+      organization({ ac, roles, creatorRole: "admin", requireEmailVerificationOnInvitation: true }),
 
       // The OAuth 2.1 authorization server for MCP. It is the OAuth provider, so
       // no separate oauthProvider() plugin is added.

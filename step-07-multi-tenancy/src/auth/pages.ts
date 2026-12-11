@@ -10,6 +10,8 @@
 // - /choose-company   pick the company this connection is for (becomes `org_id`)
 // - /consent          approve or deny the scopes the AI app asked for
 // - /account          see your companies; admins add, promote and remove members
+// - /accept-invitation accept an invitation made by invite_member (step 07): only
+//                     signed in, and only if your VERIFIED email matches it
 //
 // Every value from the database or the URL is HTML-escaped. The pages send a
 // strict Content-Security-Policy, and refuse to be framed (frame-ancestors
@@ -37,6 +39,9 @@ export async function handlePages(request: Request, auth: Auth, env: AuthEnv): P
   if (pathname === ADD_MEMBER_PATH && request.method === "POST") {
     return addMember(request, auth, env);
   }
+  if (pathname === PAGES.acceptInvitation && request.method === "POST") {
+    return acceptInvitation(request, auth, env);
+  }
   if (request.method !== "GET") return null;
 
   switch (pathname) {
@@ -56,6 +61,10 @@ export async function handlePages(request: Request, auth: Auth, env: AuthEnv): P
       const session = await auth.api.getSession({ headers: request.headers });
       if (!session) return redirect(PAGES.signIn);
       return html("Your account", await accountBody(env.AUTH_DB, session));
+    }
+    case PAGES.acceptInvitation: {
+      const session = await auth.api.getSession({ headers: request.headers });
+      return html("Join a company", await invitationBody(env.AUTH_DB, session, url.searchParams.get("id") ?? ""));
     }
     default:
       return null;
@@ -271,6 +280,104 @@ async function addMember(request: Request, auth: Auth, env: AuthEnv): Promise<Re
   return Response.json({ ok: true });
 }
 
+// --- Accept an invitation (step 07) ------------------------------------------------------------
+
+interface InvitationView {
+  id: string;
+  email: string;
+  role: string | null;
+  status: string;
+  expiresAt: string | number;
+  companyName: string;
+}
+
+async function findInvitation(db: D1Database, id: string): Promise<InvitationView | null> {
+  if (!id || id.length > 128) return null;
+  return db
+    .prepare(
+      'SELECT i."id" AS id, i."email" AS email, i."role" AS role, i."status" AS status, i."expiresAt" AS expiresAt, o."name" AS companyName ' +
+        'FROM "invitation" i JOIN "organization" o ON o."id" = i."organizationId" WHERE i."id" = ?1',
+    )
+    .bind(id)
+    .first<InvitationView>();
+}
+
+/**
+ * Why this signed-in user can't accept this invitation, or null if they can.
+ * The same checks run in acceptInvitation below, and Better Auth runs its own
+ * (requireEmailVerificationOnInvitation in auth.ts) when it adds the member.
+ */
+function invitationProblem(invitation: InvitationView | null, session: Session): string | null {
+  // One message for "no such invitation" and "not yours", so a guessed ID tells nothing.
+  const notYours = "This invitation doesn't exist, or isn't for the account you're signed in with.";
+  if (!invitation) return notYours;
+  if (invitation.email.toLowerCase() !== session.user.email.toLowerCase()) return notYours;
+  if (invitation.status !== "pending") return "This invitation has already been used or cancelled.";
+  if (new Date(invitation.expiresAt).getTime() <= Date.now()) return "This invitation has expired. Ask an admin of the company for a new one.";
+  if (!session.user.emailVerified) {
+    return (
+      "Your email address isn't verified, so this invitation can't be accepted yet. This server sends no email, so " +
+      "it can't verify it for you: ask the company's admin or the server's owner."
+    );
+  }
+  return null;
+}
+
+async function invitationBody(db: D1Database, session: Session | null, id: string): Promise<string> {
+  if (!session) {
+    return `<h1>Join a company</h1>
+  <p class="lead">Sign in first, with the email address the invitation was sent to, then open this link again.</p>
+  <p><a href="${PAGES.signIn}">Sign in</a></p>`;
+  }
+  const invitation = await findInvitation(db, id);
+  const problem = invitationProblem(invitation, session);
+  if (problem || !invitation) {
+    return `<h1>Join a company</h1><p class="lead">Signed in as ${esc(session.user.email)}.</p><p>${esc(problem ?? "")}</p>`;
+  }
+  return `
+  <h1>Join ${esc(invitation.companyName)}?</h1>
+  <p class="lead">Signed in as <strong>${esc(session.user.email)}</strong>. You've been invited to join
+  <strong>${esc(invitation.companyName)}</strong> as <span class="badge">${esc(invitation.role ?? "member")}</span>.</p>
+  <p class="muted">Afterwards, connect the server again in Claude or ChatGPT and choose this company to work in it.</p>
+  <div class="row" data-page="accept-invitation" data-invitation="${esc(invitation.id)}">
+    <button type="button" class="primary" id="accept-invitation">Accept</button>
+  </div>
+  <p id="error" role="alert" hidden></p>`;
+}
+
+async function acceptInvitation(request: Request, auth: Auth, env: AuthEnv): Promise<Response> {
+  // Only our own pages may call this: a cross-site form can't forge the Origin.
+  const origin = request.headers.get("origin");
+  if (origin !== new URL(env.BETTER_AUTH_URL).origin) return jsonError(403, "Requests must come from this site's own pages.");
+
+  const session = await auth.api.getSession({ headers: request.headers });
+  if (!session) return jsonError(401, "Sign in first, with the email address the invitation was sent to.");
+
+  let invitationId: string;
+  try {
+    const body = (await request.json()) as { invitationId?: unknown };
+    if (typeof body.invitationId !== "string" || body.invitationId.length === 0 || body.invitationId.length > 128) throw new Error();
+    invitationId = body.invitationId;
+  } catch {
+    return jsonError(400, "Send the invitation's ID.");
+  }
+
+  const problem = invitationProblem(await findInvitation(env.AUTH_DB, invitationId), session);
+  if (problem) return jsonError(403, problem);
+
+  try {
+    // Better Auth adds the member with the invited role and marks the invitation
+    // accepted, after checking again: recipient, verified email, status, expiry.
+    await auth.api.acceptInvitation({ body: { invitationId }, headers: request.headers });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (/already a member/i.test(message)) return jsonError(409, "You're already a member of this company.");
+    console.error(JSON.stringify({ route: PAGES.acceptInvitation, error: message }));
+    return jsonError(403, "This invitation couldn't be accepted. Ask an admin of the company for a new one.");
+  }
+  return Response.json({ ok: true, url: PAGES.account });
+}
+
 // --- Helpers --------------------------------------------------------------------------------
 
 function activeOrgId(session: Session): string | null {
@@ -414,6 +521,15 @@ const PAGES_SCRIPT = `"use strict";
     };
     allow.addEventListener("click", decide(true));
     document.getElementById("deny").addEventListener("click", decide(false));
+  }
+
+  // /accept-invitation
+  var acceptButton = document.getElementById("accept-invitation");
+  if (acceptButton) {
+    acceptButton.addEventListener("click", guard(async function () {
+      var box = document.querySelector("[data-invitation]");
+      follow(await post("${PAGES.acceptInvitation}", { invitationId: box.getAttribute("data-invitation") }), "${PAGES.account}");
+    }));
   }
 
   // /account

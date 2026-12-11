@@ -11,22 +11,40 @@
 // positive check, that bug would look like perfect isolation.
 //
 // NOTES.md records the bugs planted to prove this test can fail.
+import { env } from "cloudflare:workers";
+import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CreateOrderOutput, GetOrderOutput, ListCustomersOutput, ListOrdersOutput } from "../src/sales/order-schemas";
 import { AnswerBusinessQuestionOutput } from "../src/sales/schemas";
-import { withAppDb, withOwnerDb } from "./db";
+import { withOwnerDb } from "./db";
 import { firstText } from "./helpers";
 import { B_ONLY, bSecrets, NOBODY, twoCompanies, type Company } from "./two-companies";
 
 let a: Company;
 let b: Company;
+// One connection each for the database-layer probes, opened once. Each probe
+// still runs in its own transaction (company set, then always rolled back), as
+// a pooled connection would serve it, so nothing about what is checked changes;
+// only the ~2 s TLS connect per statement is gone (step 07 has 12 tables to probe).
+let appDb: Client;
+let ownerDb: Client;
+
+async function open(connectionString: string): Promise<Client> {
+  const client = new Client({ connectionString });
+  client.on("error", () => {});
+  await client.connect();
+  return client;
+}
 
 beforeAll(async () => {
   ({ a, b } = await twoCompanies());
+  [appDb, ownerDb] = await Promise.all([open(env.HYPERDRIVE.connectionString), open(env.TEST_DATABASE_URL)]);
 });
 afterAll(async () => {
   await a.client.close();
   await b.client.close();
+  await appDb.end().catch(() => {});
+  await ownerDb.end().catch(() => {});
 });
 
 /** Every business table, from the catalog: a table added later is in the matrix automatically. */
@@ -46,19 +64,17 @@ type Outcome = { ok: true; rowCount: number; rows: Array<Record<string, unknown>
 
 /** Runs one statement as step06_app, with `tenant` set (or none), in a transaction that is always rolled back. */
 async function asApp(tenant: string | null, sql: string, values: unknown[] = []): Promise<Outcome> {
-  return withAppDb(async (db) => {
-    await db.query("BEGIN");
-    try {
-      if (tenant !== null) await db.query("SELECT set_config('app.tenant_id', $1, true)", [tenant]);
-      const result = await db.query(sql, values);
-      return { ok: true, rowCount: result.rowCount ?? 0, rows: result.rows };
-    } catch (error) {
-      const e = error as { code?: string; message?: string };
-      return { ok: false, code: e.code ?? "?", message: e.message ?? "" };
-    } finally {
-      await db.query("ROLLBACK");
-    }
-  });
+  await appDb.query("BEGIN");
+  try {
+    if (tenant !== null) await appDb.query("SELECT set_config('app.tenant_id', $1, true)", [tenant]);
+    const result = await appDb.query(sql, values);
+    return { ok: true, rowCount: result.rowCount ?? 0, rows: result.rows };
+  } catch (error) {
+    const e = error as { code?: string; message?: string };
+    return { ok: false, code: e.code ?? "?", message: e.message ?? "" };
+  } finally {
+    await appDb.query("ROLLBACK");
+  }
 }
 
 /** Refused: by a missing privilege or by the policy (both are SQLSTATE 42501, insufficient_privilege). */
@@ -67,11 +83,9 @@ const refused = (o: Outcome) => !o.ok && o.code === "42501";
 /** A row of `table` that belongs to B, changed so it collides with nothing (so only a privilege or the policy can refuse it). */
 async function freshRowOfB(table: string): Promise<string> {
   // B's own row if it has one; otherwise any row (the staging walkthrough tables hold the demo's only), given to B.
-  const { rows } = await withOwnerDb((db) =>
-    db.query<{ row: Record<string, unknown> }>(
-      `SELECT to_jsonb(t) AS row FROM ${table} AS t ORDER BY (org_id = $1) DESC LIMIT 1`,
-      [b.orgId],
-    ),
+  const { rows } = await ownerDb.query<{ row: Record<string, unknown> }>(
+    `SELECT to_jsonb(t) AS row FROM ${table} AS t ORDER BY (org_id = $1) DESC LIMIT 1`,
+    [b.orgId],
   );
   expect(rows[0], `${table} has a row to copy`).toBeDefined();
   const row = { ...rows[0]!.row, org_id: b.orgId };
@@ -79,6 +93,11 @@ async function freshRowOfB(table: string): Promise<string> {
   if (table === "public.order_items") Object.assign(row, { order_id: B_ONLY.orderId, product_id: 2 });
   return JSON.stringify(row);
 }
+
+// Each database-layer test loops over all 12 business tables, about 150 round trips
+// to Neon. Over a slow link (~250 ms each) that passes the default 30 s, so these
+// tests get a longer limit. What they check is unchanged.
+const DB_LAYER_LIMIT = 180_000;
 
 describe("data matrix, database layer: step06_app acting as A", () => {
   it("sees none of B's rows in any table, and all of its own", async () => {
@@ -89,11 +108,11 @@ describe("data matrix, database layer: step06_app acting as A", () => {
       expect(theirs, table).toMatchObject({ ok: true, rows: [{ n: 0 }] });
 
       const all = await asApp(a.orgId, `SELECT count(*)::int AS n FROM ${table}`);
-      const own = await withOwnerDb((db) => db.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${table} WHERE org_id = $1`, [a.orgId]));
+      const own = await ownerDb.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${table} WHERE org_id = $1`, [a.orgId]);
       expect(all, `${table}: A should see exactly its own rows`).toMatchObject({ ok: true, rows: [{ n: own.rows[0]!.n }] });
       expect(own.rows[0]!.n, `${table}: A has rows to see`).toBeGreaterThan(0);
     }
-  });
+  }, DB_LAYER_LIMIT);
 
   it("can't insert a row for B into any table (WITH CHECK)", async () => {
     for (const table of await businessTables()) {
@@ -102,7 +121,7 @@ describe("data matrix, database layer: step06_app acting as A", () => {
       ]);
       expect(refused(outcome), `${table}: ${JSON.stringify(outcome)}`).toBe(true);
     }
-  });
+  }, DB_LAYER_LIMIT);
 
   it("can't update, delete or move B's rows, or move its own rows to B", async () => {
     for (const table of await businessTables()) {
@@ -116,7 +135,7 @@ describe("data matrix, database layer: step06_app acting as A", () => {
       const move = await asApp(a.orgId, `UPDATE ${table} SET org_id = $1 WHERE org_id = $2`, [b.orgId, a.orgId]);
       expect(refused(move) || (move.ok && move.rowCount === 0), `${table}: move to B`).toBe(true);
     }
-  });
+  }, DB_LAYER_LIMIT);
 
   it("with no company set, sees nothing and writes nothing (fails closed)", async () => {
     for (const table of await businessTables()) {
@@ -125,13 +144,13 @@ describe("data matrix, database layer: step06_app acting as A", () => {
     }
     const insert = await asApp(null, "INSERT INTO orders (org_id, order_ref, customer_id, order_date) VALUES ($1, 'NO-TENANT', 1, '2025-01-01')", [a.orgId]);
     expect(refused(insert)).toBe(true);
-  });
+  }, DB_LAYER_LIMIT);
 
   it("can't TRUNCATE, which row-level security wouldn't filter", async () => {
     for (const table of await businessTables()) {
       expect(refused(await asApp(a.orgId, `TRUNCATE ${table}`)), table).toBe(true);
     }
-  });
+  }, DB_LAYER_LIMIT);
 });
 
 // --- the tools ----------------------------------------------------------------------------
@@ -157,6 +176,12 @@ function matrixCalls(): Record<string, Array<Record<string, unknown>>> {
       { customerId: 1, items: [{ productId: B_ONLY.productId, quantity: 1 }] },
     ],
     list_company_members: [{}],
+    // Step 07 company tools. None takes a company; B's settings (threshold 424242.42) must never show.
+    list_my_companies: [{}],
+    get_company_settings: [{}],
+    update_company_settings: [{ salesThreshold: 150000 }],
+    invite_member: [{ email: b.user.email }],
+    remove_member: [{ email: b.user.email }],
   };
 }
 
@@ -177,7 +202,9 @@ describe("data matrix, tool layer: a member of A calling every tool", () => {
         for (const secret of secrets) expect(seen, `${name} ${JSON.stringify(args)} showed "${secret}"`).not.toContain(secret);
       }
     }
-  });
+    // About 40 tool calls, each opening its own connection to Neon as the deployed Worker does:
+    // over a slow link that needs more than the default 30 s. The checks are unchanged.
+  }, 180_000);
 
   it("does show A its own rows (so a query that ran with no company set can't pass as isolation)", async () => {
     const customers = ListCustomersOutput.parse((await a.client.callTool({ name: "list_customers", arguments: { search: a.marker } })).structuredContent);

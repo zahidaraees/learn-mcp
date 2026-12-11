@@ -27,13 +27,15 @@ async function businessTables(): Promise<string[]> {
 }
 
 describe("row-level security is forced on every business table", () => {
-  it("finds all ten business tables", async () => {
+  it("finds all twelve business tables (step 07 added tenants and company_settings)", async () => {
     expect(await businessTables()).toEqual([
       "public.categories",
+      "public.company_settings",
       "public.customers",
       "public.order_items",
       "public.orders",
       "public.products",
+      "public.tenants",
       "staging.flat_sales",
       "staging.lines_2nf",
       "staging.orders_2nf",
@@ -52,7 +54,7 @@ describe("row-level security is forced on every business table", () => {
         [tables],
       ),
     );
-    expect(rows.length).toBe(10);
+    expect(rows.length).toBe(12);
     for (const row of rows) expect({ table: row.name, enabled: row.enabled, forced: row.forced }).toEqual({ table: row.name, enabled: true, forced: true });
   });
 
@@ -117,7 +119,7 @@ describe("the connector role can't undo the guard (book lesson 19.10)", () => {
     expect(rows[0]).toEqual({ owned: 0, create_public: false, create_staging: false });
   });
 
-  it("has exactly the table rights the tools need: read the business tables, insert orders and lines, nothing else", async () => {
+  it("has exactly the table rights the tools need: read the business tables, insert orders and lines, upsert settings, nothing else", async () => {
     const { rows } = await withOwnerDb((db) =>
       db.query<{ name: string; sel: boolean; ins: boolean; upd: boolean; del: boolean; trunc: boolean }>(
         `SELECT n.nspname || '.' || c.relname AS name,
@@ -130,14 +132,25 @@ describe("the connector role can't undo the guard (book lesson 19.10)", () => {
         [APP],
       ),
     );
-    const readable = ["public.categories", "public.customers", "public.order_items", "public.orders", "public.products", "staging.flat_sales"];
-    const writable = ["public.order_items", "public.orders"];
+    const readable = [
+      "public.categories",
+      "public.company_settings",
+      "public.customers",
+      "public.order_items",
+      "public.orders",
+      "public.products",
+      "public.tenants",
+      "staging.flat_sales",
+    ];
+    const writable = ["public.company_settings", "public.order_items", "public.orders"];
+    // Step 07: settings are upserted (INSERT ... ON CONFLICT DO UPDATE). The tenants table is read-only to the Worker.
+    const updatable = ["public.company_settings"];
     for (const row of rows) {
       expect(row, row.name).toEqual({
         name: row.name,
         sel: readable.includes(row.name),
         ins: writable.includes(row.name),
-        upd: false,
+        upd: updatable.includes(row.name),
         del: false,
         trunc: false,
       });

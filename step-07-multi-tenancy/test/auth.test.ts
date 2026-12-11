@@ -51,7 +51,7 @@ describe("discovery and the first 401", () => {
     const challenge = response.headers.get("www-authenticate") ?? "";
     expect(challenge).toMatch(/^Bearer /);
     expect(challenge).toContain(`resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource/mcp"`);
-    expect(challenge).toContain('scope="sales:read sales:write members:read"');
+    expect(challenge).toContain('scope="sales:read sales:write members:read company:manage"');
   });
 
   it("serves protected-resource metadata naming /mcp and our authorization server", async () => {
@@ -61,7 +61,7 @@ describe("discovery and the first 401", () => {
       expect(await response.json()).toMatchObject({
         resource: MCP_URL.href,
         authorization_servers: [`${ORIGIN}/api/auth`],
-        scopes_supported: ["sales:read", "sales:write", "members:read"],
+        scopes_supported: ["sales:read", "sales:write", "members:read", "company:manage"],
       });
     }
   });

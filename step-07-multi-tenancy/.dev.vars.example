@@ -20,3 +20,10 @@ BETTER_AUTH_SECRET=replace-with-at-least-32-random-characters
 # The tests refuse any database that has tables but wasn't made by the tests,
 # so pointing this at step-07 or step-07-dev by mistake stops instead of wiping it.
 TEST_DATABASE_URL=postgresql://neondb_owner:PASSWORD@ep-example-654321.REGION.aws.neon.tech/neondb?sslmode=require
+
+# Step 07, for npm test only: a SECOND database the tests own, playing the dedicated
+# (enterprise) company's own database. Make it a separate Neon branch or project
+# (for example a branch named step-07-test-dedicated), never step-07, step-07-dev or
+# TEST_DATABASE_URL itself. Its OWNER role and DIRECT host. The tests reset it on
+# every run, and refuse a database that has tables they didn't create.
+TEST_DEDICATED_DATABASE_URL=postgresql://neondb_owner:PASSWORD@ep-example-888888.REGION.aws.neon.tech/neondb?sslmode=require

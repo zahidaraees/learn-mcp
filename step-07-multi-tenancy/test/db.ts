@@ -34,6 +34,40 @@ export function withAppDb<T>(work: (db: Queryable & Client) => Promise<T>): Prom
   return withClient(env.HYPERDRIVE.connectionString, work);
 }
 
+/** Step 07: the dedicated test database's OWNER (bypasses row-level security on Neon). */
+export function withDedicatedOwnerDb<T>(work: (db: Queryable & Client) => Promise<T>): Promise<T> {
+  return withClient(env.TEST_DEDICATED_DATABASE_URL, work);
+}
+
+/** Step 07: the dedicated test database as step06_app, exactly as the Worker reaches it through HYPERDRIVE_ENTERPRISE. */
+export function withDedicatedAppDb<T>(work: (db: Queryable & Client) => Promise<T>): Promise<T> {
+  return withClient(env.HYPERDRIVE_ENTERPRISE.connectionString, work);
+}
+
+/** Step 07: puts a company on a tier in the SHARED database's tenants table, as npm run db:tenant:set-tier does. */
+export async function setTier(orgId: string, tier: "shared" | "dedicated", binding: string | null = null): Promise<void> {
+  await withOwnerDb(async (db) => {
+    await db.query("BEGIN");
+    await db.query("SELECT set_config('app.tenant_id', $1, true)", [orgId]);
+    await db.query(
+      `INSERT INTO tenants (org_id, tier, database_binding) VALUES ($1, $2, $3)
+       ON CONFLICT (org_id) DO UPDATE SET tier = EXCLUDED.tier, database_binding = EXCLUDED.database_binding, updated_at = now()`,
+      [orgId, tier, binding],
+    );
+    await db.query("COMMIT");
+  });
+}
+
+/** Step 07: a new user whose personal company is on the DEDICATED tier, with the demo data in the dedicated database only. */
+export async function newDedicatedUser(label = "dedicated"): Promise<{ user: TestUser; client: Awaited<ReturnType<typeof connectAs>> }> {
+  const user = await signUp(label);
+  const seeded = await withDedicatedOwnerDb((db) => seedCompany(db, user.personalOrgId));
+  expect(seeded).toMatchObject({ ok: true });
+  await setTier(user.personalOrgId, "dedicated", "HYPERDRIVE_ENTERPRISE");
+  const client = await connectAs(await getAccessToken(user));
+  return { user, client };
+}
+
 /** A new user whose personal company has the demo sales data, with an MCP client. */
 export async function newSeededUser(label = "seeded"): Promise<{ user: TestUser; client: Awaited<ReturnType<typeof connectAs>> }> {
   const user = await signUp(label);

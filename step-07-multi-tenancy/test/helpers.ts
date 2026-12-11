@@ -9,7 +9,7 @@ import { expect } from "vitest";
 export const ORIGIN = "http://localhost";
 export const MCP_URL = new URL(`${ORIGIN}/mcp`);
 export const REDIRECT_URI = "https://client.example/callback";
-export const ALL_SCOPES = "openid profile email offline_access sales:read sales:write members:read";
+export const ALL_SCOPES = "openid profile email offline_access sales:read sales:write members:read company:manage";
 
 /** Calls the Worker directly. Adds Host (a built Request has none) and Origin (our pages always send it). */
 export function workerFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {

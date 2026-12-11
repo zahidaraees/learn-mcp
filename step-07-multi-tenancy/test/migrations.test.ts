@@ -21,7 +21,7 @@ async function errorCodeOf(sql: string, values: unknown[] = []): Promise<string 
 }
 
 describe("migrations", () => {
-  it("applied all nine, once each, in order", async () => {
+  it("applied all ten, once each, in order", async () => {
     const { rows } = await withOwnerDb((db) => db.query<{ name: string }>("SELECT name FROM schema_migrations ORDER BY version"));
     expect(rows.map((r) => r.name)).toEqual([
       "0001_staging_flat_sales.sql",
@@ -33,6 +33,7 @@ describe("migrations", () => {
       "0007_app_role.sql",
       "0008_least_privilege_grants.sql",
       "0009_row_level_security.sql",
+      "0010_tenants_and_settings.sql",
     ]);
   });
 

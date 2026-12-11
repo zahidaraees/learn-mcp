@@ -42,6 +42,12 @@ export async function twoCompanies(): Promise<{ a: Company; b: Company }> {
       );
       await db.query("UPDATE products SET name = $2 WHERE org_id = $1 AND product_id = 1", [c.orgId, `${c.marker} product`]);
       await db.query("UPDATE staging.flat_sales SET customer_name = $2 WHERE org_id = $1 AND row_id = (SELECT min(row_id) FROM staging.flat_sales WHERE org_id = $1)", [c.orgId, c.marker]);
+      // Step 07: a tenants row (shared tier, written out) and settings, so every business table has rows of both.
+      await db.query("INSERT INTO tenants (org_id, tier) VALUES ($1, 'shared')", [c.orgId]);
+      await db.query(
+        "INSERT INTO company_settings (org_id, currency, fiscal_year_start_month, sales_threshold, updated_by) VALUES ($1, $2, $3, $4, $5)",
+        c === a ? [c.orgId, "PKR", 7, 100000, c.user.id] : [c.orgId, "AED", 1, 424242.42, c.user.id],
+      );
       await db.query("COMMIT");
     }
     // Rows that only B has.
@@ -76,5 +82,5 @@ export async function twoCompanies(): Promise<{ a: Company; b: Company }> {
 
 /** The strings that must never appear in anything company A is shown. */
 export function bSecrets(b: Company): string[] {
-  return [b.marker, B_ONLY.orderRef, "ONLY-IN-B", `only-b-${B_ONLY.customerId}`];
+  return [b.marker, B_ONLY.orderRef, "ONLY-IN-B", `only-b-${B_ONLY.customerId}`, "424242", "424,242"];
 }

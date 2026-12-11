@@ -25,6 +25,8 @@ import { answerQuestion } from "../src/sales/questions";
 import { BUSINESS_QUESTIONS, COMPARISONS, type BusinessQuestion, type Comparison } from "../src/sales/schemas";
 import { salesSummary } from "../src/sales/summary";
 import { TOOL_ACCESS } from "../src/auth/permissions";
+import { readSettings, updateSettings } from "../src/company/settings";
+import { createTenantData, type TenantData } from "../src/tenant/router";
 import { withOwnerDb } from "./db";
 import { twoCompanies, type Company } from "./two-companies";
 
@@ -59,6 +61,11 @@ async function bothWays<T>(work: (db: TenantDb) => Promise<T>, mode: "read" | "w
 }
 
 /** Every query the tools run, by tool, with the inputs the tools would pass. */
+/** A TenantData that runs everything on the transaction it is given, so a tool function can be checked both ways. */
+function onThisTransaction(db: TenantDb): TenantData {
+  return { run: (work) => work(db), route: async () => ({ tier: "shared", binding: "HYPERDRIVE" }) };
+}
+
 function toolQueries(): Array<[string, (db: TenantDb) => Promise<unknown>]> {
   const questions = Object.keys(BUSINESS_QUESTIONS) as BusinessQuestion[];
   const comparisons = Object.keys(COMPARISONS) as Comparison[];
@@ -83,6 +90,8 @@ function toolQueries(): Array<[string, (db: TenantDb) => Promise<unknown>]> {
     ["list_customers search", (db) => listCustomers(db, ListCustomersInput.parse({ search: "Traders" }))],
     ["list_products", (db) => listProducts(db, ListProductsInput.parse({ limit: 50 }))],
     ["list_products search", (db) => listProducts(db, ListProductsInput.parse({ search: "Paper" }))],
+    // Step 07: settings, read without the KV cache so the query itself is what's compared.
+    ["get_company_settings", (db) => readSettings(onThisTransaction(db), undefined, { orgId: db.orgId })],
     ...SUMMARY_GROUPS.map((g): [string, (db: TenantDb) => Promise<unknown>] => [
       `get_sales_summary ${g}`,
       (db) => salesSummary(db, GetSalesSummaryInput.parse({ groupBy: g, top: 24 })),
@@ -101,9 +110,36 @@ describe("query check: every tool query filters on org_id itself", () => {
     expect(seen.rows[0]!.n, "other companies' rows exist, so a missing filter would show").toBeGreaterThan(1);
   });
 
-  it("covers every tool that reads Neon (list_company_members reads D1)", () => {
-    const covered = new Set([...toolQueries().map(([name]) => name.split(" ")[0]), "create_order"]);
-    expect(Object.keys(TOOL_ACCESS).filter((t) => t !== "list_company_members" && !covered.has(t))).toEqual([]);
+  it("covers every tool that reads Neon (the member tools and list_my_companies read D1)", () => {
+    const d1Only = new Set(["list_company_members", "list_my_companies", "invite_member", "remove_member"]);
+    const covered = new Set([...toolQueries().map(([name]) => name.split(" ")[0]), "create_order", "update_company_settings"]);
+    expect(Object.keys(TOOL_ACCESS).filter((t) => !d1Only.has(t) && !covered.has(t))).toEqual([]);
+  });
+
+  it("update_company_settings: the same settings with and without row-level security", async () => {
+    const { withPolicies, pastPolicies } = await bothWays(
+      (db) => updateSettings(onThisTransaction(db), undefined, { orgId: db.orgId, userId: a.user.id }, { currency: "USD", salesThreshold: 1234.5 }),
+      "write",
+    );
+    const comparable = (r: Awaited<ReturnType<typeof updateSettings>>) => ({ ...r, settings: { ...r.settings, updatedAt: null } });
+    expect(comparable(pastPolicies)).toEqual(comparable(withPolicies));
+    expect(withPolicies.settings).toMatchObject({ currency: "USD", salesThreshold: 1234.5 });
+  });
+
+  it("the tenant router's tier lookup: the same route with and without row-level security", async () => {
+    // Another company on the dedicated tier: a lookup that forgot its org_id filter would pick its row up past the policies.
+    await withOwnerDb(async (db) => {
+      await db.query("BEGIN");
+      await db.query("SELECT set_config('app.tenant_id', 'query-check-other', true)");
+      await db.query(
+        "INSERT INTO tenants (org_id, tier, database_binding) VALUES ('query-check-other', 'dedicated', 'HYPERDRIVE_ENTERPRISE') ON CONFLICT (org_id) DO NOTHING",
+      );
+      await db.query("COMMIT");
+    });
+    const withPolicies = await createTenantData({ HYPERDRIVE: env.HYPERDRIVE }, a.orgId).route();
+    const pastPolicies = await createTenantData({ HYPERDRIVE: { connectionString: env.TEST_DATABASE_URL } }, a.orgId).route();
+    expect(pastPolicies).toEqual(withPolicies);
+    expect(withPolicies).toEqual({ tier: "shared", binding: "HYPERDRIVE" });
   });
 
   for (const [name, work] of toolQueries()) {

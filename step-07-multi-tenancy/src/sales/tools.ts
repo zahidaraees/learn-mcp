@@ -7,9 +7,11 @@
 //
 // Every handler:
 // 1. checks the scope and role first (guard.ts), on every call;
-// 2. reaches the database ONLY through forTenant (db/tenant.ts), which sets the
-//    company from the verified identity for one transaction; no tool argument
-//    ever supplies a company or user;
+// 2. reaches the database ONLY through the tenant router (tenant/router.ts),
+//    which picks the company's database (shared or dedicated) and runs the work
+//    through forTenant (db/tenant.ts), which sets the company from the verified
+//    identity for one transaction; no tool argument ever supplies a company or
+//    user, and no tool knows which tier its company is on;
 // 3. runs fixed, reviewed SQL with values as parameters;
 // 4. returns a short text answer plus structuredContent that matches its outputSchema;
 // 5. turns a problem the caller can fix into a clear, recoverable message, and
@@ -19,7 +21,8 @@ import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { randomUUID } from "node:crypto";
 import { toolAccessError } from "../auth/guard";
 import type { Identity } from "../auth/identity";
-import { DatabaseNotConfiguredError, forTenant, type TenantDb } from "../db/tenant";
+import { DatabaseNotConfiguredError, type TenantDb } from "../db/tenant";
+import { TenantRouteError, type TenantData } from "../tenant/router";
 import { listCustomers, listProducts } from "./catalog";
 import { compareDesigns } from "./compare";
 import { describeSchema } from "./describe";
@@ -72,10 +75,8 @@ function safeErrorFields(error: unknown): Record<string, string> {
   };
 }
 
-export function registerSalesTools(server: McpServer, hyperdrive: Hyperdrive | undefined, identity: Identity): void {
-  const ctx = { hyperdrive, orgId: identity.orgId };
-
-  /** Runs one tool's work with the access check, forTenant and error handling around it. */
+export function registerSalesTools(server: McpServer, data: TenantData, identity: Identity): void {
+  /** Runs one tool's work with the access check, the tenant router and error handling around it. */
   async function run<T extends Record<string, unknown>>(
     toolName: string,
     mode: "read" | "write",
@@ -85,11 +86,17 @@ export function registerSalesTools(server: McpServer, hyperdrive: Hyperdrive | u
     const denied = toolAccessError(identity, toolName);
     if (denied) return denied;
     try {
-      const data = await forTenant(ctx, work, { mode });
-      return { content: [{ type: "text", text: describe(data) }], structuredContent: data };
+      const result = await data.run(work, { mode });
+      return { content: [{ type: "text", text: describe(result) }], structuredContent: result };
     } catch (error) {
       if (error instanceof ToolInputError) {
         return { isError: true, content: [{ type: "text", text: error.message }] };
+      }
+      if (error instanceof TenantRouteError) {
+        return {
+          isError: true,
+          content: [{ type: "text", text: `This company's sales database can't be reached right now (${error.message}). Tell the user to ask the server's owner to check its configuration.` }],
+        };
       }
       if (error instanceof DatabaseNotConfiguredError) {
         return {
@@ -115,7 +122,7 @@ export function registerSalesTools(server: McpServer, hyperdrive: Hyperdrive | u
     }
   }
 
-  // --- step 5 tools, now through forTenant --------------------------------------------------
+  // --- step 5 tools, now through the tenant router --------------------------------------------------
 
   server.registerTool(
     "describe_schema",

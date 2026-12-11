@@ -28,7 +28,7 @@ async function ask(args: Record<string, unknown>): Promise<AnswerBusinessQuestio
 }
 
 describe("tools/list", () => {
-  it("lists the sales tools and the member tool, with create_order the only one that writes", async () => {
+  it("lists the sales, member and company tools, each with the annotations its effect deserves", async () => {
     const { tools } = await client.listTools();
     const names = tools.map((t) => t.name).sort();
     expect(names).toEqual([
@@ -36,19 +36,31 @@ describe("tools/list", () => {
       "compare_designs",
       "create_order",
       "describe_schema",
+      "get_company_settings",
       "get_order",
       "get_sales_summary",
+      "invite_member",
       "list_company_members",
       "list_customers",
+      "list_my_companies",
       "list_orders",
       "list_products",
+      "remove_member",
+      "update_company_settings",
     ]);
+    // The tools that change something, and how. Every other tool only reads.
+    const writers: Record<string, { destructiveHint: boolean; idempotentHint: boolean }> = {
+      create_order: { destructiveHint: false, idempotentHint: false }, // adds an order; a repeat adds another
+      invite_member: { destructiveHint: false, idempotentHint: true }, // a repeat returns the same invitation
+      update_company_settings: { destructiveHint: true, idempotentHint: true }, // overwrites the old values
+      remove_member: { destructiveHint: true, idempotentHint: true }, // takes someone's access away
+    };
     for (const tool of tools) {
-      const writes = tool.name === "create_order";
+      const writes = writers[tool.name];
       expect(tool.annotations, tool.name).toMatchObject({
         readOnlyHint: !writes,
-        destructiveHint: false,
-        idempotentHint: !writes,
+        destructiveHint: writes?.destructiveHint ?? false,
+        idempotentHint: writes?.idempotentHint ?? true,
         openWorldHint: false,
       });
       expect(tool.outputSchema, tool.name).toBeDefined();
@@ -109,7 +121,9 @@ describe("answer_business_question", () => {
       expect(answer.summary.length, question).toBeGreaterThan(10);
       for (const row of answer.rows) expect(Object.keys(row).sort(), question).toEqual(answer.columns.map((c) => c.name).sort());
     }
-  });
+    // Ten tool calls in a row, each opening its own Neon connection (about 3 s each
+    // on the free tier), outrun the 30 s default; the checks themselves are unchanged.
+  }, 120_000);
 
   it("gets monthly revenue that adds up to the spreadsheet's total, worked out separately from the raw cells", async () => {
     const answer = await ask({ question: "monthly_revenue" });

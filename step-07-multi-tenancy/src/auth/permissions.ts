@@ -19,6 +19,8 @@ export const statements = {
   ...defaultStatements,
   sales: ["read", "create"],
   member: ["create", "update", "delete", "list"],
+  // Step 07: the company's own settings (currency, fiscal year, sales threshold).
+  settings: ["read", "update"],
 } as const;
 
 export const ac = createAccessControl(statements);
@@ -29,6 +31,7 @@ export const ac = createAccessControl(statements);
 export const memberRole = ac.newRole({
   ...memberAc.statements,
   sales: ["read", "create"],
+  settings: ["read"],
 });
 
 // An admin has everything a member has, plus managing and listing members.
@@ -36,6 +39,7 @@ export const adminRole = ac.newRole({
   ...adminAc.statements,
   sales: ["read", "create"],
   member: ["create", "update", "delete", "list"],
+  settings: ["read", "update"],
 });
 
 // Only two roles. The organization plugin normally adds "owner"; we set
@@ -61,11 +65,13 @@ export const SCOPES = {
   salesRead: "sales:read",
   salesWrite: "sales:write",
   membersRead: "members:read",
+  // Step 07: change the company's settings and its members (admins only).
+  companyManage: "company:manage",
 } as const;
 export type AppScope = (typeof SCOPES)[keyof typeof SCOPES];
 
 /** The scopes this server understands, in the order the consent page lists them. */
-export const APP_SCOPES: readonly AppScope[] = [SCOPES.salesRead, SCOPES.salesWrite, SCOPES.membersRead];
+export const APP_SCOPES: readonly AppScope[] = [SCOPES.salesRead, SCOPES.salesWrite, SCOPES.membersRead, SCOPES.companyManage];
 
 /** Plain-English labels for the consent page. */
 export const SCOPE_LABELS: Record<string, string> = {
@@ -76,6 +82,7 @@ export const SCOPE_LABELS: Record<string, string> = {
   [SCOPES.salesRead]: "Read your company's sales data (customers, products and orders)",
   [SCOPES.salesWrite]: "Record new sales orders for your company",
   [SCOPES.membersRead]: "List the members of your company (admins only)",
+  [SCOPES.companyManage]: "Change your company's settings, invite and remove members (admins only)",
 };
 
 // --- What each tool, resource and prompt needs --------------------------------------
@@ -97,4 +104,12 @@ export const TOOL_ACCESS: Record<string, Access> = {
   get_sales_summary: { scope: SCOPES.salesRead, permission: { sales: ["read"] } },
   create_order: { scope: SCOPES.salesWrite, permission: { sales: ["create"] } },
   list_company_members: { scope: SCOPES.membersRead, permission: { member: ["list"] } },
+  // Step 07: company tools.
+  // list_my_companies only shows the caller their OWN memberships, so any signed-in
+  // member may call it, with no extra scope.
+  list_my_companies: { scope: null, permission: null },
+  get_company_settings: { scope: SCOPES.salesRead, permission: { settings: ["read"] } },
+  update_company_settings: { scope: SCOPES.companyManage, permission: { settings: ["update"] } },
+  invite_member: { scope: SCOPES.companyManage, permission: { member: ["create"] } },
+  remove_member: { scope: SCOPES.companyManage, permission: { member: ["delete"] } },
 };

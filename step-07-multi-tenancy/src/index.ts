@@ -8,11 +8,20 @@
 //
 // Where data lives:
 // - D1 holds sign-in data only (users, sessions, companies, members, OAuth apps).
-// - Neon Postgres holds the business data: the normalized sales tables, and the
-//   old spreadsheet in staging.flat_sales. The tools reach it only through
-//   Hyperdrive (the HYPERDRIVE binding) and forTenant in src/db/tenant.ts, which
-//   sets the caller's company for one transaction, so row-level security
-//   filters every query to that company. The Worker holds no connection string.
+// - Neon Postgres holds the business data: the normalized sales tables, company
+//   settings, and the old spreadsheet in staging.flat_sales. The tools reach it
+//   only through the tenant router (src/tenant/router.ts): shared-tier companies
+//   through the HYPERDRIVE binding, a dedicated (enterprise) company through its
+//   own Hyperdrive binding to its own Neon database. Either way forTenant
+//   (src/db/tenant.ts) sets the caller's company for one transaction, so
+//   row-level security filters every query to that company. The Worker holds
+//   no connection string.
+// - Workers KV (TENANT_KV) caches per-company settings under org:<orgId>:... keys.
+//
+// Multi-tenancy (step 07, see TENANCY.md): the tenant context { orgId, userId,
+// role, tier } is resolved ONCE per request from the verified token, with
+// membership and role re-read from D1 (src/tenant/context.ts), and handed to
+// every handler. No tool takes a company or user ID.
 // - Nothing is kept in this module's memory between requests.
 //
 // Lifetimes (unchanged from step 04):
@@ -29,26 +38,35 @@ import { requireMcpAuth } from "@better-auth/mcp";
 import { oauthProviderAuthServerMetadata, oauthProviderOpenIdConfigMetadata } from "@better-auth/oauth-provider";
 import { AUTH_BASE_PATH, createAuth, mcpResourceUrl, type Auth } from "./auth/auth";
 import { checkAccess } from "./auth/guard";
-import { type Identity, resolveIdentity } from "./auth/identity";
 import { handlePages } from "./auth/pages";
 import { APP_SCOPES, TOOL_ACCESS } from "./auth/permissions";
+import { registerCompanyTools } from "./company/tools";
 import { registerMemberTools } from "./members/tools";
 import { registerSalesTools } from "./sales/tools";
+import { resolveTenant, type Tenant } from "./tenant/context";
+import { createTenantData } from "./tenant/router";
 
 const SERVER_NAME = "learn-mcp-step-07";
 const SERVER_VERSION = "0.7.0";
 
-// Called once per request by the handler, with the identity that the /mcp
-// route below verified and attached as authInfo.extra.identity.
+// Called once per request by the handler, with the tenant context that the
+// /mcp route below resolved and attached as authInfo.extra.tenant.
 function createServer(authInfo: AuthInfo | undefined): McpServer {
-  const identity = authInfo?.extra?.identity as Identity | undefined;
+  const tenant = authInfo?.extra?.tenant as Tenant | undefined;
+  const auth = authInfo?.extra?.auth as Auth | undefined;
   // Unreachable through fetch(): /mcp always verifies first. Refuse rather than
   // build a server with no owner.
-  if (!identity) throw new Error("No verified identity for this request.");
+  if (!tenant || !auth) throw new Error("No verified tenant for this request.");
+
+  // One router per request, for this company only: it picks the shared or the
+  // dedicated database, and no tool below knows which.
+  // (The cast: the router looks dedicated bindings up by the name in the tenants table.)
+  const data = createTenantData(env as unknown as Record<string, unknown>, tenant.orgId);
 
   const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION });
-  registerSalesTools(server, env.HYPERDRIVE, identity);
-  registerMemberTools(server, env.AUTH_DB, identity);
+  registerSalesTools(server, data, tenant);
+  registerMemberTools(server, { identity: tenant, db: env.AUTH_DB, auth, baseUrl: env.BETTER_AUTH_URL });
+  registerCompanyTools(server, { tenant, data, authDb: env.AUTH_DB, kv: env.TENANT_KV });
   return server;
 }
 
@@ -75,14 +93,16 @@ function jsonRpcError(status: number, message: string): Response {
   return Response.json({ jsonrpc: "2.0", error: { code: -32000, message }, id: null }, { status });
 }
 
-async function serveMcp(request: Request, claims: Record<string, unknown>): Promise<Response> {
-  const result = await resolveIdentity(env.AUTH_DB, claims);
+async function serveMcp(request: Request, claims: Record<string, unknown>, auth: Auth): Promise<Response> {
+  // The tenant context, once per request: company and user from the verified
+  // token, membership and role re-read from D1 right now.
+  const result = await resolveTenant(env.AUTH_DB, claims);
   if (!result.ok) {
     return result.reason === "not_a_member"
       ? jsonRpcError(403, "You are no longer a member of the company this connection was made for. Reconnect and choose a company.")
       : jsonRpcError(403, "This token doesn't name a company. Reconnect the server and choose a company when asked.");
   }
-  const identity = result.identity;
+  const identity = result.tenant;
 
   let parsedBody: unknown;
   if (request.method === "POST") {
@@ -101,7 +121,7 @@ async function serveMcp(request: Request, claims: Record<string, unknown>): Prom
     scopes: [...identity.scopes],
     resource: new URL(mcpResourceUrl(env)),
     ...(typeof claims.exp === "number" && { expiresAt: claims.exp }),
-    extra: { identity },
+    extra: { tenant: identity, auth },
   };
   return mcpHandler.fetch(request, { authInfo, ...(parsedBody !== undefined && { parsedBody }) });
 }
@@ -109,7 +129,7 @@ async function serveMcp(request: Request, claims: Record<string, unknown>): Prom
 function handleMcp(request: Request, auth: Auth, ctx: ExecutionContext): Promise<Response> {
   // CORS preflight carries no token by design; the handler answers it itself.
   if (request.method === "OPTIONS") return mcpHandler(request, env, ctx);
-  return requireMcpAuth(auth, serveMcp, {
+  return requireMcpAuth(auth, (req, claims) => serveMcp(req, claims, auth), {
     resource: mcpResourceUrl(env),
     // Sent in the 401 challenge, so the client asks for these scopes at sign-in.
     challengeScopes: APP_SCOPES,

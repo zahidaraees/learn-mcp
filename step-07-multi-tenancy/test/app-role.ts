@@ -13,11 +13,26 @@ export function appRolePassword(ownerUrl: string): string {
   return createHash("sha256").update(`${ownerUrl}#${APP_ROLE}#test-only`).digest("base64url");
 }
 
-/** TEST_DATABASE_URL with the owner swapped for step06_app: what the Worker under test connects as. */
-export function appRoleUrl(ownerUrl: string): string {
-  if (!ownerUrl) return "";
+/** True for a postgres:// or postgresql:// URL (a placeholder left in .dev.vars is not). */
+export function isPostgresUrl(value: string | undefined): value is string {
+  if (!value) return false;
+  try {
+    return /^postgres(ql)?:$/.test(new URL(value).protocol);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * An owner URL with the owner swapped for step06_app: what the Worker under test
+ * connects as. `passwordSeed` is TEST_DATABASE_URL for BOTH test databases, so
+ * the role has one password even if both databases share a Postgres cluster
+ * (roles are per cluster, not per database).
+ */
+export function appRoleUrl(ownerUrl: string, passwordSeed: string = ownerUrl): string {
+  if (!isPostgresUrl(ownerUrl)) return "";
   const url = new URL(ownerUrl);
   url.username = APP_ROLE;
-  url.password = appRolePassword(ownerUrl);
+  url.password = appRolePassword(passwordSeed);
   return url.toString();
 }

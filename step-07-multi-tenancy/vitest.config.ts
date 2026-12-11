@@ -19,10 +19,18 @@ import { appRoleUrl } from "./test/app-role.ts";
 const devVars = path.join(import.meta.dirname, ".dev.vars");
 if (existsSync(devVars)) process.loadEnvFile(devVars);
 const testDatabaseUrl = process.env.TEST_DATABASE_URL ?? "";
-// The Worker under test gets its HYPERDRIVE binding from this variable, exactly
-// as `wrangler dev` does. Set here, it always points at the TEST branch as
-// step06_app, even if your shell or .env points it at step-07-dev.
+// Step 07: a second database the tests own, playing the dedicated (enterprise)
+// company's own database behind the HYPERDRIVE_ENTERPRISE binding.
+const testDedicatedUrl = process.env.TEST_DEDICATED_DATABASE_URL ?? "";
+// The Worker under test gets its HYPERDRIVE bindings from these variables, exactly
+// as `wrangler dev` does. Set here, they always point at the TEST databases as
+// step06_app, even if your shell or .env points them at step-07-dev.
+// (test/global-setup.ts stops with a clear message if either URL is missing.)
 process.env.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE = appRoleUrl(testDatabaseUrl);
+// Without a dedicated test database, the binding points at a port nothing listens
+// on, so nothing can reach a real database through it by mistake.
+process.env.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE =
+  appRoleUrl(testDedicatedUrl, testDatabaseUrl) || "postgresql://no_database:unused@127.0.0.1:1/no_database";
 
 export default defineConfig(async () => {
   const migrations = await readD1Migrations(path.join(import.meta.dirname, "migrations"));
@@ -38,6 +46,8 @@ export default defineConfig(async () => {
             BETTER_AUTH_SECRET: "test-only-secret-0123456789abcdef0123456789abcdef",
             // The owner, for test helpers only (seeding, and the query check).
             TEST_DATABASE_URL: testDatabaseUrl,
+            // The dedicated test database's owner, for seeding the dedicated company.
+            TEST_DEDICATED_DATABASE_URL: testDedicatedUrl,
           },
         },
       }),

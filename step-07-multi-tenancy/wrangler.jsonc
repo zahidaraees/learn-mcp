@@ -24,12 +24,11 @@
 	//   npm run db:auth:local    (for npm run dev)
 	//   npm run db:auth:remote   (before npm run deploy)
 	// (npm test applies them to its own simulated database, so it works before you paste the id.)
-	
 	"d1_databases": [
 		{
 			"binding": "AUTH_DB",
 			"database_name": "learn-mcp-step-07-auth",
-			"database_id": "PASTE_STEP_07_D1_DATABASE_ID",
+			"database_id": "d9418263-3e30-43f5-a034-b9500be22344",
 			"migrations_dir": "migrations"
 		}
 	],
@@ -51,7 +50,34 @@
 	"hyperdrive": [
 		{
 			"binding": "HYPERDRIVE",
-			"id": "PASTE_STEP_07_HYPERDRIVE_ID"
+			"id": "4087a92c6f0945fea802f7191c5da058"
+		},
+		// Step 07: the dedicated (enterprise-tier) company's OWN Neon database, through
+		// its own Hyperdrive config, also with query caching off and also as step06_app.
+		// The tenant router (src/tenant/router.ts) sends a company here only when the
+		// shared database's tenants table says
+		//   tier = 'dedicated', database_binding = 'HYPERDRIVE_ENTERPRISE'
+		// (set with npm run db:tenant:set-tier). Create the database, run
+		// npm run db:migrate:all, then:
+		//   npx wrangler hyperdrive create learn-mcp-step-07-enterprise --caching-disabled \
+		//     --connection-string="<step06_app's DIRECT string for the dedicated database>"
+		// and paste its id below. For npm run dev, set
+		// CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE in .env.
+		// Add one entry like this per dedicated company (HYPERDRIVE_<NAME>).
+		{
+			"binding": "HYPERDRIVE_ENTERPRISE",
+			"id": "1429c41ad7b84a9a9dada6e027b2e0d7"
+		}
+	],
+	// Step 07: per-company settings are cached here, always under a key that starts
+	// with the company (org:<orgId>:settings, built by tenantKey in src/tenant/keys.ts).
+	// Create it once with:
+	//   npx wrangler kv namespace create learn-mcp-step-07-tenant-cache
+	// and paste the id it prints. (npm test uses its own simulated KV, so it works before you do.)
+	"kv_namespaces": [
+		{
+			"binding": "TENANT_KV",
+			"id": "dcc36c29d9d849f6b324b777ebc74b4e"
 		}
 	],
 	// The Worker's public origin. Access tokens are issued for <this>/mcp and
