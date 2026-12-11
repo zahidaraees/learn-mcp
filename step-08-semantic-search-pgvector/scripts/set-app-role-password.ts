@@ -9,9 +9,10 @@
 // like the migrations, so it changes the branch that string points at.
 //
 // Where the printed string goes:
-// - step-08 (production): only into
-//     cf hyperdrive create learn-mcp-step-08 --caching-disabled --connection-string="<it>"
-//   (or `cf hyperdrive update <id> --connection-string=...` after a reset);
+// - step-08 (production): only into the learn-mcp-step-08 Hyperdrive config, created
+//   with query caching disabled (cf hyperdrive create takes the origin as separate
+//   --origin-* parts and has no caching flag, so pass a --body with "caching": {"disabled": true},
+//   or create it in the dashboard and turn caching off). Update that config after a reset;
 // - step-08-dev: into .env as CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE.
 // The password is saved nowhere by this script. Running it again replaces the
 // password, so update Hyperdrive (or .env) afterwards.
