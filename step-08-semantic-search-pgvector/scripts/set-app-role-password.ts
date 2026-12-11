@@ -9,10 +9,10 @@
 // like the migrations, so it changes the branch that string points at.
 //
 // Where the printed string goes:
-// - step-07 (production): only into
-//     npx wrangler hyperdrive create learn-mcp-step-07 --caching-disabled --connection-string="<it>"
-//   (or `wrangler hyperdrive update <id> --connection-string=...` after a reset);
-// - step-07-dev: into .env as CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE.
+// - step-08 (production): only into
+//     cf hyperdrive create learn-mcp-step-08 --caching-disabled --connection-string="<it>"
+//   (or `cf hyperdrive update <id> --connection-string=...` after a reset);
+// - step-08-dev: into .env as CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE.
 // The password is saved nowhere by this script. Running it again replaces the
 // password, so update Hyperdrive (or .env) afterwards.
 import { randomBytes } from "node:crypto";

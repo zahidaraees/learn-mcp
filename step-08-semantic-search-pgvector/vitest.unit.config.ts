@@ -3,7 +3,7 @@ import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
 // npm run test:unit: the tests that need NO Neon database, in the same Workers
-// runtime and with the same wrangler.jsonc as npm test, but without its global
+// runtime and with the same cloudflare.config.ts as npm test, but without its global
 // setup (which resets and migrates the two test databases).
 //
 // Use it while your Neon test branches aren't set up yet, or for a quick check.
@@ -21,7 +21,7 @@ export default defineConfig(async () => {
   return {
     plugins: [
       cloudflareTest({
-        wrangler: { configPath: "./wrangler.jsonc" },
+        config: true,
         miniflare: {
           bindings: {
             TEST_MIGRATIONS: migrations,

@@ -4,7 +4,7 @@
 //
 // The password is derived from TEST_DATABASE_URL, so both sides agree on it
 // without passing it around, and it is different for every developer's test
-// branch. It is used only on the throwaway step-07-test branch.
+// branch. It is used only on the throwaway step-08-test branch.
 import { createHash } from "node:crypto";
 
 export const APP_ROLE = "step06_app";

@@ -1,17 +1,18 @@
 {
-  "name": "learn-mcp-step-07",
-  "version": "0.7.0",
+  "name": "learn-mcp-step-08",
+  "version": "0.8.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
-    "typecheck": "wrangler types && tsc",
+    "dev": "cf dev",
+    "build": "cf build",
+    "deploy": "cf deploy",
+    "typecheck": "cf workers types && tsc",
     "test": "vitest run",
     "test:unit": "vitest run --config vitest.unit.config.ts",
     "auth:generate": "auth generate --config auth.cli.ts",
-    "db:auth:local": "wrangler d1 migrations apply learn-mcp-step-07-auth --local",
-    "db:auth:remote": "wrangler d1 migrations apply learn-mcp-step-07-auth --remote",
+    "db:auth:local": "cf d1 migrations apply REPLACE_WITH_STEP_08_D1_ID --dir migrations --local",
+    "db:auth:remote": "cf d1 migrations apply REPLACE_WITH_STEP_08_D1_ID --dir migrations",
     "db:migrate": "node scripts/migrate.ts",
     "db:migrate:status": "node scripts/migrate.ts --status",
     "db:migrate:all": "node scripts/migrate-all.ts",
@@ -40,12 +41,12 @@
     "@types/node": "26.6.11",
     "@types/pg": "8.23.1",
     "auth": "1.7.30",
+    "cf": "1.1.0",
     "typescript": "7.0.2",
     "vite": "8.4.2",
-    "vitest": "5.1.2",
-    "wrangler": "4.172.1"
+    "vitest": "5.1.2"
   },
   "engines": {
-    "node": ">=22.18.0"
+    "node": "^22.23.0 || ^24.22.0 || >=26.12.0"
   }
 }

@@ -23,9 +23,9 @@ import { ac, APP_SCOPES, roles } from "./permissions";
 /** The bindings and settings auth needs. */
 export interface AuthEnv {
   AUTH_DB: D1Database;
-  /** The Worker's public origin, such as https://learn-mcp-step-07.you.workers.dev (or http://localhost:8787 in dev). */
+  /** The Worker's public origin, such as https://learn-mcp-step-08.you.workers.dev (or http://localhost:8787 in dev). */
   BETTER_AUTH_URL: string;
-  /** A long random value that signs cookies and the OAuth query. A secret: .dev.vars locally, wrangler secret when deployed. */
+  /** A long random value that signs cookies and the OAuth query. A secret: .dev.vars locally, a Worker secret (cf workers secrets update) when deployed. */
   BETTER_AUTH_SECRET: string;
 }
 

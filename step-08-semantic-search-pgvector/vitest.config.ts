@@ -5,7 +5,7 @@ import { defineConfig } from "vitest/config";
 import { appRoleUrl } from "./test/app-role.ts";
 
 // Run the tests inside the Workers runtime (workerd), using the same
-// wrangler.jsonc as `wrangler dev` and `wrangler deploy`, with a simulated D1
+// cloudflare.config.ts as `cf dev` and `cf deploy` (config: true), with a simulated D1
 // database. The D1 migrations are read here and applied by test/setup.ts.
 //
 // The sales tools need a real Postgres: TEST_DATABASE_URL, a Neon branch the
@@ -23,8 +23,8 @@ const testDatabaseUrl = process.env.TEST_DATABASE_URL ?? "";
 // company's own database behind the HYPERDRIVE_ENTERPRISE binding.
 const testDedicatedUrl = process.env.TEST_DEDICATED_DATABASE_URL ?? "";
 // The Worker under test gets its HYPERDRIVE bindings from these variables, exactly
-// as `wrangler dev` does. Set here, they always point at the TEST databases as
-// step06_app, even if your shell or .env points them at step-07-dev.
+// as `cf dev` does. Set here, they always point at the TEST databases as
+// step06_app, even if your shell or .env points them at step-08-dev.
 // (test/global-setup.ts stops with a clear message if either URL is missing.)
 process.env.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE = appRoleUrl(testDatabaseUrl);
 // Without a dedicated test database, the binding points at a port nothing listens
@@ -37,11 +37,11 @@ export default defineConfig(async () => {
   return {
     plugins: [
       cloudflareTest({
-        wrangler: { configPath: "./wrangler.jsonc" },
+        config: true,
         miniflare: {
           bindings: {
             TEST_MIGRATIONS: migrations,
-            // Test-only values. The real secrets live in .dev.vars and Wrangler secrets.
+            // Test-only values. The real secrets live in .dev.vars and Worker secrets.
             BETTER_AUTH_URL: "http://localhost",
             BETTER_AUTH_SECRET: "test-only-secret-0123456789abcdef0123456789abcdef",
             // The owner, for test helpers only (seeding, and the query check).

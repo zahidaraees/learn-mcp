@@ -13,17 +13,18 @@
 // with the same migrations, exactly as npm run db:migrate:all does for real.
 //
 // Safety: it only resets a database that is empty or that it marked as its own
-// on an earlier run. Point TEST_DATABASE_URL at step-07 or step-07-dev by
+// on an earlier run. Point TEST_DATABASE_URL at step-08 or step-08-dev by
 // mistake and it stops instead of wiping your data. A branch made from
-// step-06-test carries step 6's marker, which counts as ours and is renamed.
+// step-07-test carries step 7's marker, which counts as ours and is renamed.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import pg from "pg";
 import { migrate, toMigrationFiles, type MigrationFile } from "../scripts/migrate-core.ts";
 import { APP_ROLE, appRolePassword, isPostgresUrl } from "./app-role.ts";
 
-const MARKER = "public.__step07_test_database";
-const STEP06_MARKER = "public.__step06_test_database";
+const MARKER = "public.__step08_test_database";
+// A branch made from step-07-test still carries step 07's marker: accept it and replace it.
+const STEP07_MARKER = "public.__step07_test_database";
 // Everything the migrations create in public. staging is dropped as a whole schema.
 const PUBLIC_TABLES = ["company_settings", "tenants", "order_items", "orders", "products", "customers", "categories", "schema_migrations"];
 
@@ -48,13 +49,13 @@ async function prepare(url: string, label: string, files: MigrationFile[], passw
     const { rows } = await client.query<{ tables: number; marked: boolean }>(
       `SELECT (SELECT count(*)::int FROM pg_tables WHERE schemaname IN ('public', 'staging')) AS tables,
               to_regclass($1) IS NOT NULL OR to_regclass($2) IS NOT NULL AS marked`,
-      [MARKER, STEP06_MARKER],
+      [MARKER, STEP07_MARKER],
     );
     const { tables, marked } = rows[0]!;
     if (tables > 0 && !marked) {
       throw new Error(
         `The ${label} test database has tables but wasn't created by these tests. ` +
-          "Refusing to reset it. Use a branch of its own, such as step-07-test or step-07-test-dedicated.",
+          "Refusing to reset it. Use a branch of its own, such as step-08-test or step-08-test-dedicated.",
       );
     }
 
@@ -62,7 +63,7 @@ async function prepare(url: string, label: string, files: MigrationFile[], passw
     await client.query("SET client_min_messages = warning");
     await client.query("DROP SCHEMA IF EXISTS staging CASCADE");
     for (const table of PUBLIC_TABLES) await client.query(`DROP TABLE IF EXISTS public.${table} CASCADE`);
-    await client.query(`DROP TABLE IF EXISTS ${STEP06_MARKER}`);
+    await client.query(`DROP TABLE IF EXISTS ${STEP07_MARKER}`);
     await client.query(`CREATE TABLE IF NOT EXISTS ${MARKER} (created_at timestamptz NOT NULL DEFAULT now())`);
 
     const firstRun = await migrate(client, files);
@@ -87,15 +88,15 @@ function sameDatabase(a: string, b: string): boolean {
 }
 
 export default async function setup(): Promise<void> {
-  const sharedUrl = requireUrl("TEST_DATABASE_URL", "step-07-test");
+  const sharedUrl = requireUrl("TEST_DATABASE_URL", "step-08-test");
   // The dedicated database is optional until you create it: without it, the
   // dedicated-tier tests are SKIPPED (and say so), and everything else runs.
   // The submission checklist needs them passing, so don't stop there.
-  const dedicatedUrl = process.env.TEST_DEDICATED_DATABASE_URL ? requireUrl("TEST_DEDICATED_DATABASE_URL", "step-07-test-dedicated") : null;
+  const dedicatedUrl = process.env.TEST_DEDICATED_DATABASE_URL ? requireUrl("TEST_DEDICATED_DATABASE_URL", "step-08-test-dedicated") : null;
   if (!dedicatedUrl) {
     console.warn(
       "\n⚠ TEST_DEDICATED_DATABASE_URL is not set: the dedicated-tier tests in test/tenancy/ will be SKIPPED. " +
-        "Create a Neon branch for it (for example step-07-test-dedicated) and add its owner's direct string to .dev.vars.\n",
+        "Create a Neon branch for it (for example step-08-test-dedicated) and add its owner's direct string to .dev.vars.\n",
     );
   }
   if (dedicatedUrl && sameDatabase(sharedUrl, dedicatedUrl)) {

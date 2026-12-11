@@ -1,4 +1,4 @@
-// Step 07: Stockroom's sales assistant, backed by Neon Postgres.
+// Step 08: Stockroom's sales assistant, backed by Neon Postgres.
 //
 // This one Worker is two things:
 // - an OAuth authorization server (Better Auth, data in D1), which signs users
@@ -46,7 +46,7 @@ import { registerSalesTools } from "./sales/tools";
 import { resolveTenant, type Tenant } from "./tenant/context";
 import { createTenantData } from "./tenant/router";
 
-const SERVER_NAME = "learn-mcp-step-07";
+const SERVER_NAME = "learn-mcp-step-08";
 const SERVER_VERSION = "0.7.0";
 
 // Called once per request by the handler, with the tenant context that the

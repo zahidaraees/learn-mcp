@@ -21,7 +21,10 @@ export function workerFetch(input: string | URL | Request, init?: RequestInit): 
   // which these tests would hit. Each test request comes from its own address,
   // as many different people's requests would. A test of the limit itself sets it.
   if (!headers.has("cf-connecting-ip")) headers.set("cf-connecting-ip", randomIp());
-  return exports.default.fetch(new Request(request, { headers, redirect: "manual" }));
+  // cf's generated types mark the default export optional, so check it once here.
+  const worker = exports.default;
+  if (!worker) throw new Error("The Worker under test has no default export (src/index.ts).");
+  return worker.fetch(new Request(request, { headers, redirect: "manual" }));
 }
 
 function randomIp(): string {
@@ -180,7 +183,7 @@ export async function getAccessToken(
 }
 
 /** An MCP client that sends this bearer token on every request. */
-export async function connectAs(accessToken: string, name = "step-07-test"): Promise<Client> {
+export async function connectAs(accessToken: string, name = "step-08-test"): Promise<Client> {
   const client = new Client({ name, version: "1.0.0" }, { versionNegotiation: { mode: { pin: "2026-07-28" } } });
   const authedFetch = (input: string | URL | Request, init?: RequestInit) => {
     const request = new Request(input, init);

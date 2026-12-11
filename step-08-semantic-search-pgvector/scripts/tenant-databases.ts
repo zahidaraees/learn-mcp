@@ -6,7 +6,7 @@
 //                                       reaches it through the HYPERDRIVE_<NAME> binding
 //
 // For example MIGRATION_DATABASE_URL_ENTERPRISE goes with HYPERDRIVE_ENTERPRISE in
-// wrangler.jsonc and with database_binding = 'HYPERDRIVE_ENTERPRISE' in the tenants
+// cloudflare.config.ts and with database_binding = 'HYPERDRIVE_ENTERPRISE' in the tenants
 // table. One naming rule links the three, so the scripts can check that every
 // dedicated company's database gets migrated.
 //

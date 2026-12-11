@@ -5,7 +5,7 @@
 //   npm run db:seed -- --org <organization-id> --database ENTERPRISE   (a dedicated company, step 07)
 //
 // Find your organization ID on the /account page of your running server, or with:
-//   npx wrangler d1 execute learn-mcp-step-07-auth --remote --command "SELECT id, name FROM organization"
+//   cf d1 execute <step 08 D1 database id> --command "SELECT id, name FROM organization"
 // (use --local instead of --remote for the database npm run dev uses).
 //
 // It writes, so it uses MIGRATION_DATABASE_URL (the owner), like the migrations.

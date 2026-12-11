@@ -65,7 +65,7 @@ const typeParsers = {
 
 export class DatabaseNotConfiguredError extends Error {
   constructor() {
-    super("The HYPERDRIVE binding has no connection string. See wrangler.jsonc and .env.example.");
+    super("The HYPERDRIVE binding has no connection string. See cloudflare.config.ts and .env.example.");
   }
 }
 
