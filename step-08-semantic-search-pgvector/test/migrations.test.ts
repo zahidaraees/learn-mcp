@@ -116,7 +116,10 @@ describe("constraints refuse bad rows from any writer", () => {
     const code = await errorCodeOf(
       "DELETE FROM customers WHERE org_id = 'demo' AND customer_id = (SELECT customer_id FROM orders WHERE org_id = 'demo' LIMIT 1)",
     );
-    expect(code).toBe("23503");
+    // ON DELETE RESTRICT: Postgres 17 reports foreign_key_violation (23503), and
+    // Postgres 18 reports the more precise restrict_violation (23001). Either way
+    // the delete is refused, which is what this test is about. (Step 08's Neon project runs 18.)
+    expect(["23503", "23001"]).toContain(code);
   });
 
   it("refuses a second customer with the same email in one company", async () => {
