@@ -20,7 +20,8 @@
     "db:tenant:set-tier": "node scripts/set-tenant-tier.ts",
     "db:seed": "node scripts/seed-company.ts",
     "db:app-role-password": "node scripts/set-app-role-password.ts",
-    "db:generate-flat-sales": "node scripts/generate-flat-sales.ts"
+    "db:generate-flat-sales": "node scripts/generate-flat-sales.ts",
+    "embed": "node scripts/embed.ts"
   },
   "dependencies": {
     "@better-auth/cimd": "1.7.30",

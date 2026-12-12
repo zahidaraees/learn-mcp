@@ -22,10 +22,15 @@ export default defineConfig(async () => {
     plugins: [
       cloudflareTest({
         config: true,
+        // Step 08: never reach Cloudflare from the tests (the AI binding included), so they
+        // need no network for it and no login. Embeddings come from the test embedder.
+        remoteBindings: false,
         miniflare: {
           bindings: {
             TEST_MIGRATIONS: migrations,
             BETTER_AUTH_URL: "http://localhost",
+            // Step 08: the deterministic embedder in src/search/embedding.ts, not Workers AI.
+            EMBEDDER: "test",
             BETTER_AUTH_SECRET: "test-only-secret-0123456789abcdef0123456789abcdef",
             TEST_DATABASE_URL: "",
             TEST_DEDICATED_DATABASE_URL: "",
@@ -42,6 +47,9 @@ export default defineConfig(async () => {
         "test/auth.test.ts",
         "test/pages.test.ts",
         "test/cimd-fetcher.test.ts",
+        // Step 08: the embedders and the passage splitter need no database either.
+        "test/search/embedding.test.ts",
+        "test/search/passages.test.ts",
       ],
       setupFiles: ["./test/setup.ts"],
       testTimeout: 30_000,

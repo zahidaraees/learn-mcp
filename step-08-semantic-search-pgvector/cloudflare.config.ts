@@ -62,6 +62,14 @@ export default defineConfig({
 				id: "667d4ce06b054b8cbabeb8c29c9a4c69",
 			}),
 
+			// Step 08: Workers AI, for embeddings (@cf/baai/bge-m3, 1,024 dimensions). The
+			// binding needs no API key: the Worker's own account pays, within its daily free
+			// allowance first. Passages and questions are embedded with the same model.
+			AI: bindings.ai(),
+			// Which embedder src/search/embedding.ts uses: "workers-ai" (the real model) here.
+			// The tests set "test", a deterministic embedder that needs no network.
+			EMBEDDER: bindings.text("workers-ai"),
+
 			// Per-company settings cache, always under a key that starts with the company
 			// (org:<orgId>:settings, built by tenantKey in src/tenant/keys.ts).
 			TENANT_KV: bindings.kv({

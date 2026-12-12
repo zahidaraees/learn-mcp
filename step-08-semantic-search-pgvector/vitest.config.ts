@@ -38,11 +38,16 @@ export default defineConfig(async () => {
     plugins: [
       cloudflareTest({
         config: true,
+        // Step 08: never reach Cloudflare from the tests (the AI binding included), so they
+        // need no network for it and no login. Embeddings come from the test embedder.
+        remoteBindings: false,
         miniflare: {
           bindings: {
             TEST_MIGRATIONS: migrations,
             // Test-only values. The real secrets live in .dev.vars and Worker secrets.
             BETTER_AUTH_URL: "http://localhost",
+            // Step 08: the deterministic embedder in src/search/embedding.ts, not Workers AI.
+            EMBEDDER: "test",
             BETTER_AUTH_SECRET: "test-only-secret-0123456789abcdef0123456789abcdef",
             // The owner, for test helpers only (seeding, and the query check).
             TEST_DATABASE_URL: testDatabaseUrl,
