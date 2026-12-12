@@ -27,13 +27,20 @@ import { salesSummary } from "../src/sales/summary";
 import { TOOL_ACCESS } from "../src/auth/permissions";
 import { readSettings, updateSettings } from "../src/company/settings";
 import { createTenantData, type TenantData } from "../src/tenant/router";
+import { testEmbedder } from "../src/search/embedding";
+import { splitPolicy } from "../src/search/passages";
+import { nearestPassages, nearestProducts } from "../src/search/search";
+import { replacePolicyDocument } from "../src/search/store";
 import { withOwnerDb } from "./db";
 import { twoCompanies, type Company } from "./two-companies";
 
 let a: Company;
+// Step 08: a question's vector for the search queries (the test embedder: no network).
+let question: number[];
 
 beforeAll(async () => {
   ({ a } = await twoCompanies());
+  [question] = await testEmbedder()(["what discount may a salesperson give"]);
 });
 
 class Rollback extends Error {
@@ -92,6 +99,10 @@ function toolQueries(): Array<[string, (db: TenantDb) => Promise<unknown>]> {
     ["list_products search", (db) => listProducts(db, ListProductsInput.parse({ search: "Paper" }))],
     // Step 07: settings, read without the KV cache so the query itself is what's compared.
     ["get_company_settings", (db) => readSettings(onThisTransaction(db), undefined, { orgId: db.orgId })],
+    // Step 08: the search queries. Both companies have passages (two-companies.ts), so a
+    // search that forgot its org_id filter would return B's passage past the policies.
+    ["search_sales_policy", (db) => nearestPassages(db, question, 10)],
+    ["find_products", (db) => nearestProducts(db, question, 10)],
     ...SUMMARY_GROUPS.map((g): [string, (db: TenantDb) => Promise<unknown>] => [
       `get_sales_summary ${g}`,
       (db) => salesSummary(db, GetSalesSummaryInput.parse({ groupBy: g, top: 24 })),
@@ -112,7 +123,7 @@ describe("query check: every tool query filters on org_id itself", () => {
 
   it("covers every tool that reads Neon (the member tools and list_my_companies read D1)", () => {
     const d1Only = new Set(["list_company_members", "list_my_companies", "invite_member", "remove_member"]);
-    const covered = new Set([...toolQueries().map(([name]) => name.split(" ")[0]), "create_order", "update_company_settings"]);
+    const covered = new Set([...toolQueries().map(([name]) => name.split(" ")[0]), "create_order", "update_company_settings", "add_policy_document"]);
     expect(Object.keys(TOOL_ACCESS).filter((t) => !d1Only.has(t) && !covered.has(t))).toEqual([]);
   });
 
@@ -148,6 +159,19 @@ describe("query check: every tool query filters on org_id itself", () => {
       expect(pastPolicies).toEqual(withPolicies);
     });
   }
+
+  it("add_policy_document: the same stored document with and without row-level security", async () => {
+    const policy = splitPolicy("# Discounts\n1. Up to 10 percent.\n2. Never above 20 percent.");
+    const vectors = await testEmbedder()(policy.rules.map((r) => r.content));
+    const { withPolicies, pastPolicies } = await bothWays(async (db) => {
+      const stored = await replacePolicyDocument(db, "discounts", policy, vectors, a.user.id);
+      // Read back what the company now has: a DELETE or INSERT that forgot org_id would show here.
+      const { rows } = await db.query("SELECT org_id, document_id, line, content FROM policy_passages WHERE org_id = $1 ORDER BY document_id, line", [db.orgId]);
+      return { stored, rows };
+    }, "write");
+    expect(pastPolicies).toEqual(withPolicies);
+    expect(withPolicies.stored).toMatchObject({ documentId: "discounts", version: 2, passages: 2 });
+  });
 
   it("create_order: the same order with and without row-level security", async () => {
     const input = CreateOrderInput.parse({ customerId: 1, items: [{ productId: 1, quantity: 2 }, { productId: 3, quantity: 1 }], orderDate: "2025-06-15" });

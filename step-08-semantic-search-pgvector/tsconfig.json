@@ -14,7 +14,8 @@
       "node",
       "@cloudflare/vitest-plugin/types"
     ],
-    "allowImportingTsExtensions": true
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true
   },
   "include": [
     "src/**/*.ts",

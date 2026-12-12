@@ -50,6 +50,7 @@ export default defineConfig(async () => {
         // Step 08: the embedders and the passage splitter need no database either.
         "test/search/embedding.test.ts",
         "test/search/passages.test.ts",
+        "test/search/retrieval-eval.test.ts",
       ],
       setupFiles: ["./test/setup.ts"],
       testTimeout: 30_000,

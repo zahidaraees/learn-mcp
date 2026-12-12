@@ -28,14 +28,16 @@ async function ask(args: Record<string, unknown>): Promise<AnswerBusinessQuestio
 }
 
 describe("tools/list", () => {
-  it("lists the sales, member and company tools, each with the annotations its effect deserves", async () => {
+  it("lists the sales, member, company and search tools, each with the annotations its effect deserves", async () => {
     const { tools } = await client.listTools();
     const names = tools.map((t) => t.name).sort();
     expect(names).toEqual([
+      "add_policy_document",
       "answer_business_question",
       "compare_designs",
       "create_order",
       "describe_schema",
+      "find_products",
       "get_company_settings",
       "get_order",
       "get_sales_summary",
@@ -46,6 +48,7 @@ describe("tools/list", () => {
       "list_orders",
       "list_products",
       "remove_member",
+      "search_sales_policy",
       "update_company_settings",
     ]);
     // The tools that change something, and how. Every other tool only reads.
@@ -54,6 +57,7 @@ describe("tools/list", () => {
       invite_member: { destructiveHint: false, idempotentHint: true }, // a repeat returns the same invitation
       update_company_settings: { destructiveHint: true, idempotentHint: true }, // overwrites the old values
       remove_member: { destructiveHint: true, idempotentHint: true }, // takes someone's access away
+      add_policy_document: { destructiveHint: true, idempotentHint: false }, // replaces the old version; a repeat bumps the version again
     };
     for (const tool of tools) {
       const writes = writers[tool.name];

@@ -21,6 +21,8 @@ export const statements = {
   member: ["create", "update", "delete", "list"],
   // Step 07: the company's own settings (currency, fiscal year, sales threshold).
   settings: ["read", "update"],
+  // Step 08: the company's sales policy documents (searched by meaning).
+  policies: ["read", "update"],
 } as const;
 
 export const ac = createAccessControl(statements);
@@ -32,6 +34,7 @@ export const memberRole = ac.newRole({
   ...memberAc.statements,
   sales: ["read", "create"],
   settings: ["read"],
+  policies: ["read"],
 });
 
 // An admin has everything a member has, plus managing and listing members.
@@ -40,6 +43,7 @@ export const adminRole = ac.newRole({
   sales: ["read", "create"],
   member: ["create", "update", "delete", "list"],
   settings: ["read", "update"],
+  policies: ["read", "update"],
 });
 
 // Only two roles. The organization plugin normally adds "owner"; we set
@@ -112,4 +116,9 @@ export const TOOL_ACCESS: Record<string, Access> = {
   update_company_settings: { scope: SCOPES.companyManage, permission: { settings: ["update"] } },
   invite_member: { scope: SCOPES.companyManage, permission: { member: ["create"] } },
   remove_member: { scope: SCOPES.companyManage, permission: { member: ["delete"] } },
+  // Step 08: search by meaning. Reading policies and products is part of reading the
+  // company's sales data; changing a policy document is an admin's job.
+  search_sales_policy: { scope: SCOPES.salesRead, permission: { policies: ["read"] } },
+  find_products: { scope: SCOPES.salesRead, permission: { sales: ["read"] } },
+  add_policy_document: { scope: SCOPES.companyManage, permission: { policies: ["update"] } },
 };

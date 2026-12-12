@@ -17,6 +17,9 @@
 //   row-level security filters every query to that company. The Worker holds
 //   no connection string.
 // - Workers KV (TENANT_KV) caches per-company settings under org:<orgId>:... keys.
+// - Step 08: policy passages and product descriptions are embedded with bge-m3 on
+//   Workers AI (the AI binding) and searched by meaning with pgvector, in the same
+//   Neon tables under the same row-level security (src/search/).
 //
 // Multi-tenancy (step 07, see TENANCY.md): the tenant context { orgId, userId,
 // role, tier } is resolved ONCE per request from the verified token, with
@@ -43,11 +46,14 @@ import { APP_SCOPES, TOOL_ACCESS } from "./auth/permissions";
 import { registerCompanyTools } from "./company/tools";
 import { registerMemberTools } from "./members/tools";
 import { registerSalesTools } from "./sales/tools";
+import { embedderFor, embedderNameOf } from "./search/embedding";
+import { THRESHOLDS } from "./search/retrieval";
+import { registerSearchTools } from "./search/tools";
 import { resolveTenant, type Tenant } from "./tenant/context";
 import { createTenantData } from "./tenant/router";
 
 const SERVER_NAME = "learn-mcp-step-08";
-const SERVER_VERSION = "0.7.0";
+const SERVER_VERSION = "0.8.0";
 
 // Called once per request by the handler, with the tenant context that the
 // /mcp route below resolved and attached as authInfo.extra.tenant.
@@ -67,6 +73,9 @@ function createServer(authInfo: AuthInfo | undefined): McpServer {
   registerSalesTools(server, data, tenant);
   registerMemberTools(server, { identity: tenant, db: env.AUTH_DB, auth, baseUrl: env.BETTER_AUTH_URL });
   registerCompanyTools(server, { tenant, data, authDb: env.AUTH_DB, kv: env.TENANT_KV });
+  // Step 08: search by meaning. One embedder for questions and documents alike (the same
+  // model as npm run embed), and the thresholds that go with it.
+  registerSearchTools(server, { tenant, data, embed: embedderFor(env), thresholds: THRESHOLDS[embedderNameOf(env)] });
   return server;
 }
 

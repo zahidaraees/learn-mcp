@@ -130,9 +130,14 @@ function fnv1a(text: string): number {
   return hash >>> 0;
 }
 
+/** Which embedder EMBEDDER names: "test" only when it says so, the real model otherwise. */
+export function embedderNameOf(env: { EMBEDDER?: string }): "workers-ai" | "test" {
+  return env.EMBEDDER === "test" ? "test" : "workers-ai";
+}
+
 /** The embedder the Worker uses: the test one only when EMBEDDER says "test". */
 export function embedderFor(env: { AI: EmbeddingAi; EMBEDDER?: string }): Embedder {
-  return env.EMBEDDER === "test" ? testEmbedder() : workersAiEmbedder(env.AI);
+  return embedderNameOf(env) === "test" ? testEmbedder() : workersAiEmbedder(env.AI);
 }
 
 /** A vector as pgvector's text form, for a query parameter cast with ::vector. */

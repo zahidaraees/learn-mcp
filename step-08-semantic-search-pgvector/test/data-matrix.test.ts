@@ -182,6 +182,11 @@ function matrixCalls(): Record<string, Array<Record<string, unknown>>> {
     update_company_settings: [{ salesThreshold: 150000 }],
     invite_member: [{ email: b.user.email }],
     remove_member: [{ email: b.user.email }],
+    // Step 08 search tools. None takes a company. B's passage carries B's marker, so a search
+    // for B's own words must still return only A's passages (or abstain).
+    search_sales_policy: [{ question: "What is the most a salesperson may discount?" }, { question: `${b.marker}: the most a salesperson may discount` }],
+    find_products: [{ need: "paper for the office printer" }, { need: `${b.marker} only-product` }],
+    add_policy_document: [{ documentId: "returns", text: "# Returns\n1. Unopened goods may be returned within 14 days." }],
   };
 }
 
