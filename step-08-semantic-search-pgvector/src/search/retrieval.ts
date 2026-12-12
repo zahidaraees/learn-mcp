@@ -25,8 +25,12 @@ export interface Thresholds {
 }
 
 export const THRESHOLDS: Record<EmbedderName, Thresholds> = {
-  // bge-m3 on Workers AI. A starting point from the book's guidance; tune it with
-  // the real model (npm run eval:retrieval -- --embedder workers-ai --sweep).
+  // bge-m3 on Workers AI, tuned on 2026-12-12 with
+  // npm run eval:retrieval -- --embedder workers-ai --sweep: every answer is found
+  // and both off-topic questions abstain from 0.45 to 0.60. Off-topic questions
+  // scored at most 0.406 and the weakest right answer 0.618, so 0.5 sits near the
+  // middle of that gap, with room on both sides. The product threshold has no
+  // question set yet: 0.45 is a starting point, so check it in Claude and ChatGPT.
   "workers-ai": { policy: 0.5, product: 0.45 },
   // The offline test embedder counts shared words, so its scores run lower.
   // Tuned with npm run eval:retrieval -- --embedder test --sweep.

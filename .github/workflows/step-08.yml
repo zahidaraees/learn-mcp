@@ -1,0 +1,40 @@
+# Step 08 CI: the checks that need no secrets, on every push and pull request
+# that touches the step. A change that makes retrieval worse fails here.
+#
+# - typecheck: cf workers types (no Cloudflare login needed) and tsc
+# - unit tests in the Workers runtime, including the retrieval question set
+#   (test/search/retrieval-eval.test.ts) with the offline test embedder
+# - npm run eval:retrieval: the same question set, printed, with every miss
+#
+# Not here: the database suite (npm test), which needs the Neon test branches'
+# connection strings. It stays a local check until you decide to store them as
+# GitHub secrets. Nothing in this workflow reaches Neon, Workers AI or Cloudflare.
+name: step-08
+
+on:
+  push:
+    paths: ["step-08-semantic-search-pgvector/**", ".github/workflows/step-08.yml"]
+  pull_request:
+    paths: ["step-08-semantic-search-pgvector/**", ".github/workflows/step-08.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: step-08-semantic-search-pgvector
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # cf 1.1 needs Node ^22.23, ^24.22 or >=26.12 (package.json engines).
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: step-08-semantic-search-pgvector/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run test:unit
+      - run: npm run eval:retrieval

@@ -1,7 +1,8 @@
 {
   "about": "Step 08 retrieval question set (book lesson 19.16). Six questions per company: five the policies answer, with the document and line that answer them, and one they don't, which must abstain. npm run eval:retrieval scores it; CI (npm test) fails if either number drops below the minimums for the embedder. Questions use the user's own words, not the policy's, on purpose.",
   "minimums": {
-    "test": { "foundInTop3": 7, "abstentions": 2 }
+    "test": { "foundInTop3": 7, "abstentions": 2 },
+    "workers-ai": { "foundInTop3": 10, "abstentions": 2 }
   },
   "questions": [
     { "id": "a1", "company": "company-a", "question": "How much discount can a salesperson give without asking anyone?", "expect": { "document": "discounts", "line": 1 } },
