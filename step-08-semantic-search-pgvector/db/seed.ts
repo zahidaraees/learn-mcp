@@ -21,7 +21,8 @@ export type SeedResult = { ok: true; orders: number; lines: number } | { ok: fal
 const COPIES = [
   { table: "categories", columns: ["category_id", "name"] },
   { table: "customers", columns: ["customer_id", "name", "email", "city"] },
-  { table: "products", columns: ["product_id", "sku", "name", "category_id", "list_price"] },
+  // Step 08: the description and its embedding come too (same text, same model, so the same vector).
+  { table: "products", columns: ["product_id", "sku", "name", "category_id", "list_price", "description", "description_embedding"] },
   { table: "orders", columns: ["order_id", "order_ref", "customer_id", "order_date"] },
   { table: "order_items", columns: ["order_id", "product_id", "quantity", "unit_price"] },
   // The old spreadsheet too, so compare_designs has the "before" to show.

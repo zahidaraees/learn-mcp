@@ -26,7 +26,7 @@ const MARKER = "public.__step08_test_database";
 // A branch made from step-07-test still carries step 07's marker: accept it and replace it.
 const STEP07_MARKER = "public.__step07_test_database";
 // Everything the migrations create in public. staging is dropped as a whole schema.
-const PUBLIC_TABLES = ["company_settings", "tenants", "order_items", "orders", "products", "customers", "categories", "schema_migrations"];
+const PUBLIC_TABLES = ["policy_passages", "policy_documents", "company_settings", "tenants", "order_items", "orders", "products", "customers", "categories", "schema_migrations"];
 
 function requireUrl(name: "TEST_DATABASE_URL" | "TEST_DEDICATED_DATABASE_URL", branch: string): string {
   const url = process.env[name];

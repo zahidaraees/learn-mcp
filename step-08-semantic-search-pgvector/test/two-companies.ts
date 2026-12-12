@@ -48,6 +48,17 @@ export async function twoCompanies(): Promise<{ a: Company; b: Company }> {
         "INSERT INTO company_settings (org_id, currency, fiscal_year_start_month, sales_threshold, updated_by) VALUES ($1, $2, $3, $4, $5)",
         c === a ? [c.orgId, "PKR", 7, 100000, c.user.id] : [c.orgId, "AED", 1, 424242.42, c.user.id],
       );
+      // Step 08: a policy document with one passage, so the new tables have rows of both too.
+      // The embedding is any 1,024 numbers: these tests check visibility, not similarity.
+      await db.query("INSERT INTO policy_documents (org_id, document_id, title, updated_by) VALUES ($1, 'discounts', $2, $3)", [
+        c.orgId,
+        `${c.marker} discounts`,
+        c.user.id,
+      ]);
+      await db.query(
+        "INSERT INTO policy_passages (org_id, document_id, line, content, embedding) VALUES ($1, 'discounts', 1, $2, array_fill(0.1::real, ARRAY[1024])::vector)",
+        [c.orgId, `${c.marker}: the most a salesperson may discount is ${c === a ? 10 : 15} percent.`],
+      );
       await db.query("COMMIT");
     }
     // Rows that only B has.

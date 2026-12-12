@@ -25,7 +25,7 @@ let b: Company;
 // One connection each for the database-layer probes, opened once. Each probe
 // still runs in its own transaction (company set, then always rolled back), as
 // a pooled connection would serve it, so nothing about what is checked changes;
-// only the ~2 s TLS connect per statement is gone (step 07 has 12 tables to probe).
+// only the ~2 s TLS connect per statement is gone (step 08 has 14 tables to probe).
 let appDb: Client;
 let ownerDb: Client;
 
@@ -94,7 +94,7 @@ async function freshRowOfB(table: string): Promise<string> {
   return JSON.stringify(row);
 }
 
-// Each database-layer test loops over all 12 business tables, about 150 round trips
+// Each database-layer test loops over all 14 business tables, about 150 round trips
 // to Neon. Over a slow link (~250 ms each) that passes the default 30 s, so these
 // tests get a longer limit. What they check is unchanged.
 const DB_LAYER_LIMIT = 180_000;

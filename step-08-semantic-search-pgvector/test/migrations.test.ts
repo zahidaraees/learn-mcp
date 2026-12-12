@@ -3,7 +3,7 @@
 // just from our tools (practice questions 6, 14 and 15).
 import { describe, expect, it } from "vitest";
 import { checksumOf, pendingMigrations, toMigrationFiles } from "../scripts/migrate-core.ts";
-import { withOwnerDb } from "./db";
+import { withAppDb, withOwnerDb } from "./db";
 
 /** Runs `work` in a transaction that is always rolled back, and returns the Postgres error code it hit. */
 async function errorCodeOf(sql: string, values: unknown[] = []): Promise<string | undefined> {
@@ -21,7 +21,7 @@ async function errorCodeOf(sql: string, values: unknown[] = []): Promise<string 
 }
 
 describe("migrations", () => {
-  it("applied all ten, once each, in order", async () => {
+  it("applied all eleven, once each, in order", async () => {
     const { rows } = await withOwnerDb((db) => db.query<{ name: string }>("SELECT name FROM schema_migrations ORDER BY version"));
     expect(rows.map((r) => r.name)).toEqual([
       "0001_staging_flat_sales.sql",
@@ -34,6 +34,7 @@ describe("migrations", () => {
       "0008_least_privilege_grants.sql",
       "0009_row_level_security.sql",
       "0010_tenants_and_settings.sql",
+      "0011_policy_passages_pgvector.sql",
     ]);
   });
 
@@ -134,5 +135,82 @@ describe("constraints refuse bad rows from any writer", () => {
       "INSERT INTO customers (org_id, name, email, city) SELECT 'other-company', 'Copy', email, city FROM customers WHERE org_id = 'demo' LIMIT 1",
     );
     expect(code).toBeUndefined();
+  });
+});
+
+// Step 08: pgvector, the policy passages and the product descriptions (migration 0011).
+describe("0011: search by meaning lives in the same database, under the same rules", () => {
+  /** A 1,024-number vector, as bge-m3 returns, built in SQL so the test needs no model. */
+  const vector1024 = (value: number) => `array_fill(${value}::real, ARRAY[1024])::vector`;
+
+  it("installed pgvector", async () => {
+    const { rows } = await withOwnerDb((db) => db.query("SELECT extname FROM pg_extension WHERE extname = 'vector'"));
+    expect(rows).toEqual([{ extname: "vector" }]);
+  });
+
+  it("gave every demo product a one-sentence description", async () => {
+    const { rows } = await withOwnerDb(async (db) => {
+      await db.query("BEGIN");
+      try {
+        await db.query("SELECT set_config('app.tenant_id', 'demo', true)");
+        return await db.query<{ products: number; described: number }>(
+          "SELECT count(*)::int AS products, count(description)::int AS described FROM products WHERE org_id = 'demo'",
+        );
+      } finally {
+        await db.query("ROLLBACK");
+      }
+    });
+    expect(rows[0]).toEqual({ products: 25, described: 25 });
+  });
+
+  it("refuses an embedding that isn't 1,024 numbers, so a different model can't slip in (practice question 8)", async () => {
+    const code = await errorCodeOf(
+      `WITH doc AS (
+         INSERT INTO policy_documents (org_id, document_id, title, updated_by) VALUES ('demo', 'dims-check', 'Dims check', 'test') RETURNING org_id, document_id
+       )
+       INSERT INTO policy_passages (org_id, document_id, line, content, embedding)
+       SELECT org_id, document_id, 1, 'A rule.', '[0.1, 0.2, 0.3]'::vector FROM doc`,
+    );
+    expect(code).toBe("22000"); // data_exception: expected 1024 dimensions, not 3
+  });
+
+  it("refuses a passage that points at another company's document (the company is in the foreign key)", async () => {
+    const code = await errorCodeOf(
+      `WITH doc AS (
+         INSERT INTO policy_documents (org_id, document_id, title, updated_by) VALUES ('demo', 'fk-check', 'FK check', 'test') RETURNING document_id
+       )
+       INSERT INTO policy_passages (org_id, document_id, line, content, embedding)
+       SELECT 'other-company', document_id, 1, 'A rule.', ${vector1024(0.1)} FROM doc`,
+    );
+    expect(code).toBe("23503"); // foreign_key_violation
+  });
+
+  it("lets the connector store a passage and find it by cosine distance, for its own company only", async () => {
+    const found = await withAppDb(async (db) => {
+      await db.query("BEGIN");
+      try {
+        await db.query("SELECT set_config('app.tenant_id', 'demo', true)");
+        await db.query("INSERT INTO policy_documents (org_id, document_id, title, updated_by) VALUES ('demo', 'search-check', 'Search check', 'test')");
+        await db.query(
+          `INSERT INTO policy_passages (org_id, document_id, line, content, embedding) VALUES
+             ('demo', 'search-check', 1, 'Close rule.', ${vector1024(0.5)}),
+             ('demo', 'search-check', 2, 'Far rule.', (SELECT array_agg(CASE WHEN i % 2 = 0 THEN 1 ELSE -1 END)::real[] FROM generate_series(1, 1024) AS i)::vector)`,
+        );
+        const nearest = await db.query<{ line: number; distance: number }>(
+          `SELECT line, embedding <=> ${vector1024(0.25)} AS distance FROM policy_passages
+           WHERE document_id = 'search-check' ORDER BY embedding <=> ${vector1024(0.25)} LIMIT 1`,
+        );
+        // With no company set, the same search sees nothing (row-level security fails closed).
+        await db.query("SELECT set_config('app.tenant_id', '', true)");
+        const unscoped = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM policy_passages");
+        return { nearest: nearest.rows[0], unscoped: unscoped.rows[0]?.n };
+      } finally {
+        await db.query("ROLLBACK");
+      }
+    });
+    // Same direction as the question, so cosine distance 0: the closest rule.
+    expect(found.nearest?.line).toBe(1);
+    expect(found.nearest?.distance).toBeCloseTo(0, 5);
+    expect(found.unscoped).toBe(0);
   });
 });

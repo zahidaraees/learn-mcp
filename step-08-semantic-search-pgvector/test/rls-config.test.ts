@@ -27,13 +27,15 @@ async function businessTables(): Promise<string[]> {
 }
 
 describe("row-level security is forced on every business table", () => {
-  it("finds all twelve business tables (step 07 added tenants and company_settings)", async () => {
+  it("finds all fourteen business tables (step 08 added policy_documents and policy_passages)", async () => {
     expect(await businessTables()).toEqual([
       "public.categories",
       "public.company_settings",
       "public.customers",
       "public.order_items",
       "public.orders",
+      "public.policy_documents",
+      "public.policy_passages",
       "public.products",
       "public.tenants",
       "staging.flat_sales",
@@ -54,7 +56,7 @@ describe("row-level security is forced on every business table", () => {
         [tables],
       ),
     );
-    expect(rows.length).toBe(12);
+    expect(rows.length).toBe(14);
     for (const row of rows) expect({ table: row.name, enabled: row.enabled, forced: row.forced }).toEqual({ table: row.name, enabled: true, forced: true });
   });
 
@@ -138,20 +140,25 @@ describe("the connector role can't undo the guard (book lesson 19.10)", () => {
       "public.customers",
       "public.order_items",
       "public.orders",
+      "public.policy_documents",
+      "public.policy_passages",
       "public.products",
       "public.tenants",
       "staging.flat_sales",
     ];
-    const writable = ["public.company_settings", "public.order_items", "public.orders"];
+    const writable = ["public.company_settings", "public.order_items", "public.orders", "public.policy_documents", "public.policy_passages"];
     // Step 07: settings are upserted (INSERT ... ON CONFLICT DO UPDATE). The tenants table is read-only to the Worker.
-    const updatable = ["public.company_settings"];
+    // Step 08: add_policy_document bumps a document's version the same way.
+    const updatable = ["public.company_settings", "public.policy_documents"];
+    // Step 08: replacing a document deletes its old passages. Nothing else is ever deleted by the Worker.
+    const deletable = ["public.policy_passages"];
     for (const row of rows) {
       expect(row, row.name).toEqual({
         name: row.name,
         sel: readable.includes(row.name),
         ins: writable.includes(row.name),
         upd: updatable.includes(row.name),
-        del: false,
+        del: deletable.includes(row.name),
         trunc: false,
       });
     }
@@ -197,6 +204,24 @@ describe("the connector role can't undo the guard (book lesson 19.10)", () => {
       ),
     );
     expect(rows).toEqual([]);
+  });
+
+  it("may run the vector extension's functions (cosine distance behind <=>) and nothing SECURITY DEFINER among them", async () => {
+    const { rows } = await withOwnerDb((db) =>
+      db.query<{ functions: number; executable: number; definer: number; cosine: boolean }>(
+        `SELECT count(*)::int AS functions,
+                count(*) FILTER (WHERE has_function_privilege($1, p.oid, 'EXECUTE'))::int AS executable,
+                count(*) FILTER (WHERE p.prosecdef)::int AS definer,
+                has_function_privilege($1, 'cosine_distance(vector, vector)', 'EXECUTE') AS cosine
+         FROM pg_depend d
+         JOIN pg_extension e ON e.oid = d.refobjid AND d.refclassid = 'pg_extension'::regclass
+         JOIN pg_proc p ON p.oid = d.objid AND d.classid = 'pg_proc'::regclass
+         WHERE e.extname = 'vector' AND d.deptype = 'e'`,
+        [APP],
+      ),
+    );
+    expect(rows[0]!.functions).toBeGreaterThan(0);
+    expect(rows[0]).toMatchObject({ executable: rows[0]!.functions, definer: 0, cosine: true });
   });
 
   it("can't read the migration log", async () => {
