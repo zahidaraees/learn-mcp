@@ -52,14 +52,14 @@ export default defineConfig({
 			// No connection string here: it would put a password in a committed file. For
 			// npm run dev, set CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE in .env.
 			HYPERDRIVE: bindings.hyperdrive({
-				id: "REPLACE_WITH_STEP_08_HYPERDRIVE_ID",
+				id: "485af0b63abd48c3823fcc8ad9d22032",
 			}),
 			// The dedicated (enterprise-tier) company's OWN database, also caching off and
 			// also as step06_app. The tenant router (src/tenant/router.ts) sends a company
 			// here only when the tenants table says tier = 'dedicated',
 			// database_binding = 'HYPERDRIVE_ENTERPRISE'. One entry per dedicated company.
 			HYPERDRIVE_ENTERPRISE: bindings.hyperdrive({
-				id: "REPLACE_WITH_STEP_08_ENTERPRISE_HYPERDRIVE_ID",
+				id: "667d4ce06b054b8cbabeb8c29c9a4c69",
 			}),
 
 			// Per-company settings cache, always under a key that starts with the company
