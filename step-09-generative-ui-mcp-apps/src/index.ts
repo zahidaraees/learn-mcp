@@ -20,6 +20,9 @@
 // - Step 08: policy passages and product descriptions are embedded with bge-m3 on
 //   Workers AI (the AI binding) and searched by meaning with pgvector, in the same
 //   Neon tables under the same row-level security (src/search/).
+// - Step 09: MCP Apps widgets (React, built by npm run build:widgets) served as
+//   ui://stockroom/* resources: an orders table, a sales chart and an order form,
+//   each opened by one tool (src/ui/).
 //
 // Multi-tenancy (step 07, see TENANCY.md): the tenant context { orgId, userId,
 // role, tier } is resolved ONCE per request from the verified token, with
@@ -51,9 +54,10 @@ import { THRESHOLDS } from "./search/retrieval";
 import { registerSearchTools } from "./search/tools";
 import { resolveTenant, type Tenant } from "./tenant/context";
 import { createTenantData } from "./tenant/router";
+import { registerWidgetResources } from "./ui/resources";
 
 const SERVER_NAME = "learn-mcp-step-09";
-const SERVER_VERSION = "0.8.0";
+const SERVER_VERSION = "0.9.0";
 
 // Called once per request by the handler, with the tenant context that the
 // /mcp route below resolved and attached as authInfo.extra.tenant.
@@ -76,6 +80,9 @@ function createServer(authInfo: AuthInfo | undefined): McpServer {
   // Step 08: search by meaning. One embedder for questions and documents alike (the same
   // model as npm run embed), and the thresholds that go with it.
   registerSearchTools(server, { tenant, data, embed: embedderFor(env), thresholds: THRESHOLDS[embedderNameOf(env)] });
+  // Step 09: the widgets (ui:// resources). The HTML carries no data, so it is the same for
+  // every company; each company's data only arrives in that user's own tool results.
+  registerWidgetResources(server);
   return server;
 }
 

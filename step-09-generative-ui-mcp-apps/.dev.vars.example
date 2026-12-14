@@ -2,7 +2,7 @@
 # cf dev loads these as environment variables for the local Worker.
 
 # The local Worker's origin. Overrides the deployed URL in cloudflare.config.ts while you run npm run dev.
-BETTER_AUTH_URL=http://localhost:8787
+BETTER_AUTH_URL=http://localhost:5173
 
 # A long random secret that signs sessions and the OAuth sign-in flow. Generate a NEW one for this step with:
 #   node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"

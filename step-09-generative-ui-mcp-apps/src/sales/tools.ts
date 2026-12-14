@@ -5,6 +5,14 @@
 // list_products and get_sales_summary (step 6).
 // Write tool (sales:write + the "sales: create" permission): create_order.
 //
+// Step 09: three tools open a widget (an MCP Apps ui:// resource, src/ui/resources.ts)
+// beside their answer, and the model picks the screen by picking the tool:
+// list_orders -> the orders table, get_sales_summary -> the sales chart,
+// open_order_form -> the order form (which records the sale through create_order).
+// Each still returns its text summary and structuredContent, so clients without
+// widgets get the same answer. registerAppTool is the standard ext-apps helper: it
+// is registerTool plus the _meta that names the widget.
+//
 // Every handler:
 // 1. checks the scope and role first (guard.ts), on every call;
 // 2. reaches the database ONLY through the tenant router (tenant/router.ts),
@@ -17,6 +25,7 @@
 // 5. turns a problem the caller can fix into a clear, recoverable message, and
 //    anything else into a generic message with an error ID. Row values and
 //    database error details never go into the reply or the logs (lesson 19.10).
+import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { randomUUID } from "node:crypto";
 import { toolAccessError } from "../auth/guard";
@@ -40,6 +49,7 @@ import {
   ListOrdersOutput,
   ListProductsInput,
   ListProductsOutput,
+  todayUtc,
   type OrderDetail,
 } from "./order-schemas";
 import { createOrder, getOrder, listOrders } from "./orders";
@@ -53,6 +63,11 @@ import {
   DescribeSchemaOutput,
 } from "./schemas";
 import { salesSummary } from "./summary";
+import { WIDGETS } from "../ui/resources";
+import { OpenOrderFormInput, OpenOrderFormOutput } from "../ui/schemas";
+
+/** The _meta that tells the host which widget to show with a tool's result. */
+const opensWidget = (uri: string) => ({ ui: { resourceUri: uri } });
 
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
 // create_order adds a row and deletes or overwrites nothing, so it isn't
@@ -226,12 +241,15 @@ export function registerSalesTools(server: McpServer, data: TenantData, identity
 
   // --- step 6: paged reads ----------------------------------------------------------------
 
-  server.registerTool(
+  registerAppTool(
+    server,
     "list_orders",
     {
       title: "List orders",
       description:
-        "Page through the user's company's sales orders, newest first. Filter by date range (from, to as YYYY-MM-DD), " +
+        "Show the user's company's sales orders as an interactive table (in clients that show widgets), newest first, " +
+        "with a Show more button for the next page. Use it when the user wants to see, browse or check individual " +
+        "orders. Filter by date range (from, to as YYYY-MM-DD), " +
         "by customer (customerId) or by a product on the order (productId); find those IDs with list_customers and " +
         "list_products. Returns at most limit orders (default 20, up to 50) with each order's number, date, customer, " +
         "item count and total, plus how many orders match in all. If nextCursor isn't null there are more: pass it " +
@@ -240,6 +258,7 @@ export function registerSalesTools(server: McpServer, data: TenantData, identity
       inputSchema: ListOrdersInput,
       outputSchema: ListOrdersOutput,
       annotations: READ_ONLY,
+      _meta: opensWidget(WIDGETS.ordersTable.uri),
     },
     (input) =>
       run(
@@ -326,11 +345,14 @@ export function registerSalesTools(server: McpServer, data: TenantData, identity
       ),
   );
 
-  server.registerTool(
+  registerAppTool(
+    server,
     "get_sales_summary",
     {
       title: "Sales totals",
       description:
+        "Chart the user's company's sales (a bar chart with a table view, in clients that show widgets). Use it for " +
+        "totals, trends, rankings and comparisons: 'how much did we sell', 'best products', 'sales by month'. " +
         "Add up the user's company's sales by month, product, customer or category (groupBy), for a period (from, to " +
         "as YYYY-MM-DD; default: all sales). Returns the top groups (default 12, up to 24; for months, the latest ones) " +
         "with orders, units and revenue, everything else folded into others, and overall totals with the average " +
@@ -338,6 +360,7 @@ export function registerSalesTools(server: McpServer, data: TenantData, identity
       inputSchema: GetSalesSummaryInput,
       outputSchema: GetSalesSummaryOutput,
       annotations: READ_ONLY,
+      _meta: opensWidget(WIDGETS.salesChart.uri),
     },
     (input) =>
       run(
@@ -381,6 +404,46 @@ export function registerSalesTools(server: McpServer, data: TenantData, identity
         (db) => createOrder(db, identity.userId, input),
         (data) =>
           (data.created ? "Recorded" : "Already recorded earlier with this idempotencyKey:") + ` ${describeOrder(data.order)}`,
+      ),
+  );
+
+  // --- step 9: the order form -------------------------------------------------------------
+
+  registerAppTool(
+    server,
+    "open_order_form",
+    {
+      title: "Open the order form",
+      description:
+        "Open a form where the user records a new sales order themselves: they choose the customer and products, set " +
+        "quantities and press Record order (in clients that show widgets). Use it when the user wants to enter, add or " +
+        "record an order but hasn't given every detail, or asks for a form. It records nothing itself: the user's own " +
+        "button press does, through create_order. To start the lists at particular customers or products, pass " +
+        "customerSearch or productSearch. In clients without widgets, use create_order after confirming the details with the user.",
+      inputSchema: OpenOrderFormInput,
+      outputSchema: OpenOrderFormOutput,
+      annotations: READ_ONLY,
+      _meta: opensWidget(WIDGETS.orderForm.uri),
+    },
+    (input) =>
+      run(
+        "open_order_form",
+        "read",
+        async (db) => {
+          // The same paged, company-scoped reads as list_customers and list_products: one page of each.
+          const [c, p] = await Promise.all([
+            listCustomers(db, ListCustomersInput.parse({ search: input.customerSearch, limit: 50 })),
+            listProducts(db, ListProductsInput.parse({ search: input.productSearch, limit: 50 })),
+          ]);
+          return {
+            customers: c.customers.map(({ customerId, name, city }) => ({ customerId, name, city })),
+            products: p.products.map(({ productId, name, sku, listPrice }) => ({ productId, name, sku, listPrice })),
+            today: todayUtc(),
+          };
+        },
+        (data) =>
+          `The order form is open with ${data.customers.length} customer(s) and ${data.products.length} product(s) to choose from. ` +
+          "The user fills it in and presses Record order; nothing is recorded until then.",
       ),
   );
 }

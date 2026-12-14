@@ -26,7 +26,7 @@ export default defineConfig({
 		env: {
 			// The Worker's public origin. Access tokens are issued for <this>/mcp and
 			// checked against it, so it must match the URL clients connect to exactly.
-			// Not a secret. Locally, .dev.vars overrides it with http://localhost:8787.
+			// Not a secret. Locally, .dev.vars overrides it with http://localhost:5173 (cf dev's port).
 			BETTER_AUTH_URL: bindings.text("https://learn-mcp-step-09.zahidaraeesi.workers.dev"),
 
 			// A secret the Worker requires: declared here so it is typed, never given a value here.
@@ -41,7 +41,7 @@ export default defineConfig({
 			// (npm test applies them to its own simulated database.)
 			AUTH_DB: bindings.d1({
 				name: "learn-mcp-step-09-auth",
-				id: "REPLACE_WITH_STEP_09_D1_DATABASE_ID",
+				id: "91a6491d-8796-4eca-9407-63939beb541e",
 			}),
 
 			// Hyperdrive: the Worker's ONLY way to Neon, connecting as step06_app (no
@@ -52,14 +52,14 @@ export default defineConfig({
 			// No connection string here: it would put a password in a committed file. For
 			// npm run dev, set CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE in .env.
 			HYPERDRIVE: bindings.hyperdrive({
-				id: "REPLACE_WITH_STEP_09_HYPERDRIVE_ID",
+				id: "486cccab2ebd4cf5b8313a4882467339",
 			}),
 			// The dedicated (enterprise-tier) company's OWN database, also caching off and
 			// also as step06_app. The tenant router (src/tenant/router.ts) sends a company
 			// here only when the tenants table says tier = 'dedicated',
 			// database_binding = 'HYPERDRIVE_ENTERPRISE'. One entry per dedicated company.
 			HYPERDRIVE_ENTERPRISE: bindings.hyperdrive({
-				id: "REPLACE_WITH_STEP_09_HYPERDRIVE_ENTERPRISE_ID",
+				id: "486cccab2ebd4cf5b8313a4882467339",
 			}),
 
 			// Step 08: Workers AI, for embeddings (@cf/baai/bge-m3, 1,024 dimensions). The
@@ -73,7 +73,7 @@ export default defineConfig({
 			// Per-company settings cache, always under a key that starts with the company
 			// (org:<orgId>:settings, built by tenantKey in src/tenant/keys.ts).
 			TENANT_KV: bindings.kv({
-				id: "REPLACE_WITH_STEP_09_TENANT_KV_ID",
+				id: "f752936123cb437aa1a54144a5f6024d",
 			}),
 		},
 	},

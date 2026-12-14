@@ -187,6 +187,8 @@ function matrixCalls(): Record<string, Array<Record<string, unknown>>> {
     search_sales_policy: [{ question: "What is the most a salesperson may discount?" }, { question: `${b.marker}: the most a salesperson may discount` }],
     find_products: [{ need: "paper for the office printer" }, { need: `${b.marker} only-product` }],
     add_policy_document: [{ documentId: "returns", text: "# Returns\n1. Unopened goods may be returned within 14 days." }],
+    // Step 09: the order form. None of its inputs is a company; B's marker and B-only names must never show.
+    open_order_form: [{}, { customerSearch: "MARKER" }, { productSearch: "ONLY" }],
   };
 }
 

@@ -103,6 +103,11 @@ function toolQueries(): Array<[string, (db: TenantDb) => Promise<unknown>]> {
     // search that forgot its org_id filter would return B's passage past the policies.
     ["search_sales_policy", (db) => nearestPassages(db, question, 10)],
     ["find_products", (db) => nearestProducts(db, question, 10)],
+    // Step 09: open_order_form runs exactly list_customers' and list_products' queries (one page each).
+    [
+      "open_order_form",
+      async (db) => [await listCustomers(db, ListCustomersInput.parse({ limit: 50 })), await listProducts(db, ListProductsInput.parse({ limit: 50 }))],
+    ],
     ...SUMMARY_GROUPS.map((g): [string, (db: TenantDb) => Promise<unknown>] => [
       `get_sales_summary ${g}`,
       (db) => salesSummary(db, GetSalesSummaryInput.parse({ groupBy: g, top: 24 })),

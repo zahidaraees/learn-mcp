@@ -1,0 +1,20 @@
+{
+  // The widgets run in the browser (the host's sandboxed frame), not on workerd,
+  // so they get the DOM and JSX here and none of the Worker's types.
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noEmit": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": true,
+    // node: only for the type-only imports of the server's schemas, which share files with scripts.
+    "types": ["node"]
+  },
+  "include": ["**/*.ts", "**/*.tsx"],
+  "exclude": ["dist", "vite.config.ts"]
+}

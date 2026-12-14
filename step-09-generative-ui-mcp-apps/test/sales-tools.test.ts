@@ -47,6 +47,7 @@ describe("tools/list", () => {
       "list_my_companies",
       "list_orders",
       "list_products",
+      "open_order_form",
       "remove_member",
       "search_sales_policy",
       "update_company_settings",

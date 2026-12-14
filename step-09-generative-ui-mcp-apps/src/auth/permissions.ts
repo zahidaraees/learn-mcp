@@ -121,4 +121,7 @@ export const TOOL_ACCESS: Record<string, Access> = {
   search_sales_policy: { scope: SCOPES.salesRead, permission: { policies: ["read"] } },
   find_products: { scope: SCOPES.salesRead, permission: { sales: ["read"] } },
   add_policy_document: { scope: SCOPES.companyManage, permission: { policies: ["update"] } },
+  // Step 09: the order form only reads, but it exists to record an order, so it needs
+  // exactly what create_order needs. A connection that can't record orders never sees it open.
+  open_order_form: { scope: SCOPES.salesWrite, permission: { sales: ["create"] } },
 };
